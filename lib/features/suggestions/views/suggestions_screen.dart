@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/routes/app_routes.dart';
+import '../../../data/models/recipe_model.dart';
 import '../../../shared/widgets/app_leaf_logo.dart';
 import '../../../shared/widgets/app_bottom_nav_bar.dart';
 import '../viewmodels/suggestions_viewmodel.dart';
 import '../widgets/ai_priority_banner.dart';
+import '../widgets/ai_chef_modal.dart';
 import '../widgets/filter_chips_bar.dart';
 import '../widgets/featured_recipe_card.dart';
 import '../widgets/recipe_tile_card.dart';
@@ -50,47 +52,37 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
     }
   }
 
-  // Gọi AI sáng tạo món mới
+  // Mở AI Chef Studio để người dùng tùy chọn nguyên liệu và phong cách ẩm thực
   void _handleGenerateAiRecipe() async {
-    showDialog(
+    final fridgeFoods = await _viewModel.getFridgeFoods();
+    if (!mounted) return;
+
+    final aiRecipe = await showModalBottomSheet<RecipeModel?>(
       context: context,
-      barrierDismissible: false,
-      builder: (ctx) => const AlertDialog(
-        content: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: const [
-              Icon(Icons.auto_awesome, color: AppColors.primary, size: 40),
-              SizedBox(height: 16),
-              Text(
-                'AI Gemini đang phân tích tủ lạnh...',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
-              SizedBox(height: 8),
-              Text(
-                'Đang tìm nguyên liệu cận hạn và kết hợp gia vị để sáng tạo công thức tối ưu nhất.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-              ),
-              SizedBox(height: 16),
-              CircularProgressIndicator(color: AppColors.primary),
-            ],
-          ),
-        ),
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => AiChefModal(
+        fridgeFoods: fridgeFoods,
+        onGenerate: (selectedFoods, preference) async {
+          return await _viewModel.generateAiRecipe(
+            selectedFoods: selectedFoods,
+            preference: preference,
+          );
+        },
       ),
     );
 
-    final aiRecipe = await _viewModel.generateAiRecipe();
-    if (!mounted) return;
-    Navigator.pop(context); // Tắt dialog loading
-
-    if (aiRecipe != null) {
-      Navigator.pushNamed(
+    if (aiRecipe != null && mounted) {
+      await Navigator.pushNamed(
         context,
         AppRoutes.recipeDetail,
         arguments: aiRecipe, // Truyền trực tiếp món AI vừa tạo sang Màn hình 08
       );
+      if (mounted) {
+        _viewModel.refreshSuggestions();
+      }
     }
   }
 
@@ -149,13 +141,16 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
                       final item = bookmarks[index];
                       return RecipeTileCard(
                         recipe: item,
-                        onTap: () {
+                        onTap: () async {
                           Navigator.pop(ctx);
-                          Navigator.pushNamed(
+                          await Navigator.pushNamed(
                             context,
                             AppRoutes.recipeDetail,
-                            arguments: item.id,
+                            arguments: item,
                           );
+                          if (mounted) {
+                            _viewModel.refreshSuggestions();
+                          }
                         },
                       );
                     },

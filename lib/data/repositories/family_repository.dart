@@ -145,12 +145,12 @@ class FamilyRepository implements IFamilyRepository {
 
   @override
   Future<List<FoodModel>> getSharedFridgeData() async {
-    // Simulates shared fridge data between family members
+    // Dữ liệu thực phẩm tủ lạnh phong phú dùng chung của gia đình
     return [
       const FoodModel(
         id: 'food_1',
-        name: 'Thịt heo nạc',
-        quantity: 300,
+        name: 'Thịt ba chỉ bò Mỹ',
+        quantity: 350,
         unit: 'g',
         daysUntilExpiry: 1,
         category: 'Thịt & Hải sản',
@@ -158,16 +158,52 @@ class FamilyRepository implements IFamilyRepository {
       ),
       const FoodModel(
         id: 'food_2',
-        name: 'Cà chua',
-        quantity: 3,
-        unit: 'quả',
+        name: 'Tôm sú tươi',
+        quantity: 300,
+        unit: 'g',
+        daysUntilExpiry: 1,
+        category: 'Thịt & Hải sản',
+        isExpiringSoon: true,
+      ),
+      const FoodModel(
+        id: 'food_3',
+        name: 'Nấm kim châm',
+        quantity: 200,
+        unit: 'g',
         daysUntilExpiry: 2,
         category: 'Rau củ',
         isExpiringSoon: true,
       ),
       const FoodModel(
-        id: 'food_3',
-        name: 'Trứng gà',
+        id: 'food_4',
+        name: 'Bông cải xanh',
+        quantity: 1,
+        unit: 'cây',
+        daysUntilExpiry: 2,
+        category: 'Rau củ',
+        isExpiringSoon: true,
+      ),
+      const FoodModel(
+        id: 'food_5',
+        name: 'Đậu phụ non',
+        quantity: 2,
+        unit: 'hộp',
+        daysUntilExpiry: 1,
+        category: 'Đậu & Hạt',
+        isExpiringSoon: true,
+      ),
+      const FoodModel(
+        id: 'food_6',
+        name: 'Bí đỏ hồ lô',
+        quantity: 500,
+        unit: 'g',
+        daysUntilExpiry: 3,
+        category: 'Rau củ',
+        isExpiringSoon: false,
+      ),
+      const FoodModel(
+        id: 'food_7',
+        name: 'Trứng gà Ta',
         quantity: 4,
         unit: 'quả',
         daysUntilExpiry: 5,
@@ -175,10 +211,10 @@ class FamilyRepository implements IFamilyRepository {
         isExpiringSoon: false,
       ),
       const FoodModel(
-        id: 'food_4',
-        name: 'Rau cải xanh',
-        quantity: 1,
-        unit: 'bó',
+        id: 'food_8',
+        name: 'Cà chua bi',
+        quantity: 250,
+        unit: 'g',
         daysUntilExpiry: 2,
         category: 'Rau củ',
         isExpiringSoon: true,

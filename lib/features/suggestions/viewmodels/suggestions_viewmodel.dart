@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../data/models/recipe_model.dart';
+import '../../../data/models/food_model.dart';
 import '../../../data/repositories/recipe_repository.dart';
+import '../../../data/repositories/family_repository.dart';
 
 class SuggestionsViewModel extends ChangeNotifier {
   final IRecipeRepository _recipeRepository;
@@ -112,13 +114,24 @@ class SuggestionsViewModel extends ChangeNotifier {
     }
   }
 
-  // Gọi AI sáng tạo món mới
-  Future<RecipeModel?> generateAiRecipe() async {
+  // Lấy danh sách thực phẩm trong tủ lạnh phục vụ AI gợi ý
+  Future<List<FoodModel>> getFridgeFoods() async {
+    return await FamilyRepository().getSharedFridgeData();
+  }
+
+  // Gọi AI sáng tạo món mới dựa trên nguyên liệu và phong cách được chọn
+  Future<RecipeModel?> generateAiRecipe({
+    List<FoodModel>? selectedFoods,
+    String? preference,
+  }) async {
     _isAiGenerating = true;
     notifyListeners();
 
     try {
-      final aiRecipe = await _recipeRepository.generateAiRecipe();
+      final aiRecipe = await _recipeRepository.generateAiRecipe(
+        fridgeFoods: selectedFoods,
+        preference: preference,
+      );
       return aiRecipe;
     } catch (e) {
       _errorMessage = 'Lỗi khi gọi AI: $e';

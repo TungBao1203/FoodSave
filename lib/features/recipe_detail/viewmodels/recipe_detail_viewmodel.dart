@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../../../data/models/recipe_model.dart';
 import '../../../data/repositories/recipe_repository.dart';
+import '../../../core/utils/ingredient_scaler.dart';
 
 class RecipeDetailViewModel extends ChangeNotifier {
   final IRecipeRepository _recipeRepository;
@@ -14,6 +15,9 @@ class RecipeDetailViewModel extends ChangeNotifier {
   RecipeModel? _recipe;
   RecipeModel? get recipe => _recipe;
 
+  int _currentServings = 2;
+  int get currentServings => _currentServings;
+
   final Set<int> _checkedIngredientIndices = {};
   Set<int> get checkedIngredientIndices => _checkedIngredientIndices;
 
@@ -25,6 +29,7 @@ class RecipeDetailViewModel extends ChangeNotifier {
 
     _checkedIngredientIndices.clear();
     if (_recipe != null) {
+      _currentServings = _recipe!.servings;
       for (int i = 0; i < _recipe!.ingredients.length; i++) {
         if (_recipe!.ingredients[i].isAvailable) {
           _checkedIngredientIndices.add(i);
@@ -38,14 +43,50 @@ class RecipeDetailViewModel extends ChangeNotifier {
 
   void setRecipe(RecipeModel recipe) {
     _recipe = recipe;
+    _currentServings = recipe.servings;
     _checkedIngredientIndices.clear();
     for (int i = 0; i < recipe.ingredients.length; i++) {
       if (recipe.ingredients[i].isAvailable) {
         _checkedIngredientIndices.add(i);
       }
     }
+    _recipeRepository.saveRecipe(recipe);
     _isLoading = false;
     notifyListeners();
+  }
+
+  /// Tăng khẩu phần ăn (tối đa 12 người)
+  void increaseServings() {
+    if (_currentServings < 12) {
+      _currentServings++;
+      notifyListeners();
+    }
+  }
+
+  /// Giảm khẩu phần ăn (tối thiểu 1 người)
+  void decreaseServings() {
+    if (_currentServings > 1) {
+      _currentServings--;
+      notifyListeners();
+    }
+  }
+
+  /// Đặt khẩu phần ăn trực tiếp
+  void setServings(int servings) {
+    if (servings >= 1 && servings <= 12 && servings != _currentServings) {
+      _currentServings = servings;
+      notifyListeners();
+    }
+  }
+
+  /// Tính toán định lượng nguyên liệu chính xác theo khẩu phần hiện tại
+  String getScaledAmount(String rawAmount) {
+    final base = _recipe?.servings ?? 2;
+    return IngredientScaler.scale(
+      amount: rawAmount,
+      baseServings: base,
+      currentServings: _currentServings,
+    );
   }
 
   void toggleIngredient(int index) {
@@ -59,8 +100,9 @@ class RecipeDetailViewModel extends ChangeNotifier {
 
   Future<void> toggleBookmark() async {
     if (_recipe == null) return;
-    await _recipeRepository.toggleBookmark(_recipe!.id);
-    _recipe = _recipe!.copyWith(isBookmarked: !_recipe!.isBookmarked);
+    final newStatus = !_recipe!.isBookmarked;
+    _recipe = _recipe!.copyWith(isBookmarked: newStatus);
     notifyListeners();
+    await _recipeRepository.toggleBookmark(_recipe!.id, _recipe);
   }
 }

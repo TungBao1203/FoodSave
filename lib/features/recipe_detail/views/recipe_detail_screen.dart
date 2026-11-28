@@ -7,6 +7,7 @@ import '../viewmodels/recipe_detail_viewmodel.dart';
 import '../widgets/ingredient_item_widget.dart';
 import '../widgets/cooking_step_widget.dart';
 import '../widgets/recipe_stats_row.dart';
+import '../widgets/cooking_timer_modal.dart';
 
 class RecipeDetailScreen extends StatefulWidget {
   final String? recipeId;
@@ -42,6 +43,18 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     super.dispose();
   }
 
+  void _openCookingTimer(String title, int minutes) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => CookingTimerModal(
+        recipeTitle: title,
+        initialMinutes: minutes,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -65,7 +78,22 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                       ? AppColors.primary
                       : AppColors.textPrimary,
                 ),
-                onPressed: _viewModel.toggleBookmark,
+                onPressed: () async {
+                  await _viewModel.toggleBookmark();
+                  if (context.mounted) {
+                    final isSaved = _viewModel.recipe?.isBookmarked == true;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          isSaved
+                              ? 'Đã lưu công thức vào mục "Công thức đã lưu" ❤️'
+                              : 'Đã bỏ lưu công thức',
+                        ),
+                        duration: const Duration(seconds: 1),
+                      ),
+                    );
+                  }
+                },
               ),
               const SizedBox(width: 8),
             ],
@@ -125,10 +153,16 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                       ),
                       const SizedBox(height: 14),
 
-                      // Stats Row (Thời gian nấu & Khẩu phần, đã bỏ độ khó)
+                      // Stats Row (Thời gian nấu hẹn giờ & Khẩu phần ăn co giãn)
                       RecipeStatsRow(
                         cookTimeMinutes: recipe.cookTimeMinutes,
-                        servings: recipe.servings,
+                        servings: _viewModel.currentServings,
+                        onTimerTap: () => _openCookingTimer(
+                          recipe.title,
+                          recipe.cookTimeMinutes,
+                        ),
+                        onDecreaseServings: _viewModel.decreaseServings,
+                        onIncreaseServings: _viewModel.increaseServings,
                       ),
                       const SizedBox(height: 20),
 
@@ -149,13 +183,38 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text(
-                                  'Nguyên liệu',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.textPrimary,
-                                  ),
+                                Row(
+                                  children: [
+                                    const Text(
+                                      'Nguyên liệu',
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                    if (_viewModel.currentServings != recipe.servings) ...[
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 7,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.primaryLight,
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          '${_viewModel.currentServings} người',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.primary,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
                                 ),
                                 Text(
                                   'Đang có ${recipe.availableIngredientsCount}/${recipe.totalIngredientsCount}',
@@ -189,14 +248,17 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                             const Divider(),
                             const SizedBox(height: 8),
 
-                            // List of ingredients
+                            // List of ingredients (co giãn chính xác theo số người)
                             ...List.generate(recipe.ingredients.length, (index) {
                               final ingredient = recipe.ingredients[index];
                               final isChecked = _viewModel.checkedIngredientIndices
                                   .contains(index);
+                              final scaledIngredient = ingredient.copyWith(
+                                amount: _viewModel.getScaledAmount(ingredient.amount),
+                              );
 
                               return IngredientItemWidget(
-                                ingredient: ingredient,
+                                ingredient: scaledIngredient,
                                 isChecked: isChecked,
                                 onTap: () => _viewModel.toggleIngredient(index),
                               );

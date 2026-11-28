@@ -1,14 +1,17 @@
 import '../models/recipe_model.dart';
 import '../models/food_model.dart';
+import 'family_repository.dart';
+import '../../core/services/gemini_service.dart';
 
 abstract class IRecipeRepository {
   Future<List<RecipeModel>> getSuggestedRecipes({String? activeFilter});
   Future<RecipeModel?> getFeaturedRecipe({String? activeFilter});
   Future<RecipeModel?> getRecipeById(String id);
-  Future<void> toggleBookmark(String id);
+  Future<void> toggleBookmark(String id, [RecipeModel? fallbackRecipe]);
+  Future<void> saveRecipe(RecipeModel recipe);
   Future<List<RecipeModel>> getBookmarkedRecipes();
   Future<List<RecipeModel>> getSuggestionsBasedOnFridge(List<FoodModel> fridgeFoods);
-  Future<RecipeModel> generateAiRecipe({List<FoodModel>? fridgeFoods});
+  Future<RecipeModel> generateAiRecipe({List<FoodModel>? fridgeFoods, String? preference});
 }
 
 class RecipeRepository implements IRecipeRepository {
@@ -58,12 +61,12 @@ class RecipeRepository implements IRecipeRepository {
             name: 'Hành hoa thái nhỏ',
             amount: '3 nhánh',
             isAvailable: true,
-            isExpiringSoon: true, // 👈 3 món cận date
+            isExpiringSoon: true, 
           ),
           RecipeIngredient(
             name: 'Hành tây',
             amount: '½ củ',
-            isAvailable: false, // 👈 Thiếu
+            isAvailable: false,
             isExpiringSoon: false,
           ),
         ],
@@ -148,7 +151,7 @@ class RecipeRepository implements IRecipeRepository {
           RecipeIngredient(
             name: 'Gừng tươi đập dập',
             amount: '1 nhánh nhỏ',
-            isAvailable: false, // 👈 Thiếu
+            isAvailable: false,
             isExpiringSoon: false,
           ),
           RecipeIngredient(
@@ -194,7 +197,7 @@ class RecipeRepository implements IRecipeRepository {
           RecipeIngredient(
             name: 'Nấm hương tươi',
             amount: '50 g',
-            isAvailable: false, // 👈 Thiếu
+            isAvailable: false,
             isExpiringSoon: false,
           ),
           RecipeIngredient(
@@ -320,7 +323,7 @@ class RecipeRepository implements IRecipeRepository {
           RecipeIngredient(
             name: 'Rong biển khô',
             amount: '20 g',
-            isAvailable: false, // 👈 Thiếu
+            isAvailable: false, 
             isExpiringSoon: false,
           ),
           RecipeIngredient(
@@ -452,7 +455,7 @@ class RecipeRepository implements IRecipeRepository {
           RecipeIngredient(
             name: 'Bí đỏ hồ lô',
             amount: '350 g',
-            isAvailable: false, // 👈 Thiếu
+            isAvailable: false,
             isExpiringSoon: false,
           ),
           RecipeIngredient(
@@ -562,7 +565,7 @@ class RecipeRepository implements IRecipeRepository {
           RecipeIngredient(
             name: 'Sốt mè rang Kewpie',
             amount: '3 thìa',
-            isAvailable: false, // 👈 Thiếu (thiếu 2 món)
+            isAvailable: false,
             isExpiringSoon: false,
           ),
         ],
@@ -591,7 +594,7 @@ class RecipeRepository implements IRecipeRepository {
             name: 'Sườn heo non',
             amount: '500 g',
             isAvailable: true,
-            isExpiringSoon: true, // 👈 2 món cận date
+            isExpiringSoon: true,
           ),
           RecipeIngredient(
             name: 'Cà chua chín mọng',
@@ -608,7 +611,7 @@ class RecipeRepository implements IRecipeRepository {
           RecipeIngredient(
             name: 'Ớt chuông đỏ',
             amount: '1 quả',
-            isAvailable: false, // 👈 Thiếu
+            isAvailable: false, 
             isExpiringSoon: false,
           ),
         ],
@@ -692,7 +695,7 @@ class RecipeRepository implements IRecipeRepository {
           RecipeIngredient(
             name: 'Nước dừa xiêm tươi',
             amount: '1 quả',
-            isAvailable: false, // 👈 Thiếu
+            isAvailable: false, 
             isExpiringSoon: false,
           ),
           RecipeIngredient(
@@ -743,7 +746,7 @@ class RecipeRepository implements IRecipeRepository {
           RecipeIngredient(
             name: 'Bắp ngọt cắt khúc',
             amount: '1 bắp',
-            isAvailable: false, // 👈 Thiếu
+            isAvailable: false,
             isExpiringSoon: false,
           ),
         ],
@@ -816,7 +819,7 @@ class RecipeRepository implements IRecipeRepository {
             name: 'Nạm bò nhiều gân giòn',
             amount: '600 g',
             isAvailable: true,
-            isExpiringSoon: true, // 👈 2 món cận date
+            isExpiringSoon: true,
           ),
           RecipeIngredient(
             name: 'Cà rốt tươi',
@@ -931,11 +934,23 @@ class RecipeRepository implements IRecipeRepository {
   }
 
   @override
-  Future<void> toggleBookmark(String id) async {
+  Future<void> saveRecipe(RecipeModel recipe) async {
+    final index = _recipes.indexWhere((r) => r.id == recipe.id);
+    if (index != -1) {
+      _recipes[index] = recipe;
+    } else {
+      _recipes.insert(0, recipe);
+    }
+  }
+
+  @override
+  Future<void> toggleBookmark(String id, [RecipeModel? fallbackRecipe]) async {
     final index = _recipes.indexWhere((r) => r.id == id);
     if (index != -1) {
       final item = _recipes[index];
       _recipes[index] = item.copyWith(isBookmarked: !item.isBookmarked);
+    } else if (fallbackRecipe != null) {
+      _recipes.insert(0, fallbackRecipe.copyWith(isBookmarked: true));
     }
   }
 
@@ -958,54 +973,22 @@ class RecipeRepository implements IRecipeRepository {
   }
 
   @override
-  Future<RecipeModel> generateAiRecipe({List<FoodModel>? fridgeFoods}) async {
-    await Future.delayed(const Duration(milliseconds: 1400));
+  Future<RecipeModel> generateAiRecipe({
+    List<FoodModel>? fridgeFoods,
+    String? preference,
+  }) async {
+    final foods = fridgeFoods ?? await FamilyRepository().getSharedFridgeData();
 
-    return const RecipeModel(
-      id: 'ai_generated_dish',
-      title: 'Canh trứng đậu cà thanh nhiệt',
-      description:
-          '✨ Công thức độc quyền do AI Gemini sáng tạo: Kết hợp trứng gà và cà chua cận hạn với đậu phụ mềm, tạo nên món canh thanh mát chuẩn vị cơm nhà.',
-      imageUrl:
-          'https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=800&q=80',
-      cookTimeMinutes: 12,
-      difficulty: 'Rất dễ',
-      servings: 2,
-      priorityTag: '✨ Sinh bởi AI Gemini',
-      isFeatured: false,
-      tags: ['Tất cả', 'Nấu nhanh', 'Đủ nguyên liệu', 'Sắp hết hạn'],
-      ingredients: [
-        RecipeIngredient(
-          name: 'Trứng gà (tủ lạnh có sẵn)',
-          amount: '2 quả',
-          isAvailable: true,
-          isExpiringSoon: true,
-        ),
-        RecipeIngredient(
-          name: 'Cà chua chín mềm',
-          amount: '2 quả',
-          isAvailable: true,
-          isExpiringSoon: true,
-        ),
-        RecipeIngredient(
-          name: 'Đậu phụ non mềm',
-          amount: '1 hộp',
-          isAvailable: true,
-          isExpiringSoon: false,
-        ),
-        RecipeIngredient(
-          name: 'Hành hoa, hạt tiêu, gia vị',
-          amount: 'vừa đủ',
-          isAvailable: true,
-          isExpiringSoon: false,
-        ),
-      ],
-      steps: [
-        'AI Gợi ý: Cà chua thái múi cau mỏng, xào chín với 1 thìa dầu ăn cho tiết ra màu đỏ óng ả tự nhiên.',
-        'Đổ 500ml nước lọc vào đun sôi bùng, nhẹ nhàng thả đậu phụ cắt miếng vuông vào.',
-        'Đánh tan 2 quả trứng gà, hạ lửa nhỏ rồi từ từ rót trứng vào khuấy nhẹ một chiều tạo vân mây bồng bềnh đẹp mắt.',
-        'Nêm nước mắm cốt và hạt nêm vừa ăn, rắc hành lá cắt nhỏ và chút tiêu xay rồi tắt bếp ngay để trứng giữ độ mềm mịn.',
-      ],
+    // 1. Gọi trực tiếp Google Gemini AI API với dữ liệu tủ lạnh
+    final liveRecipe = await GeminiService.generateRecipeFromFridge(
+      foods,
+      preference: preference,
     );
+    final result = liveRecipe ?? GeminiService.getSmartFallbackRecipe(foods, preference: preference);
+
+    // Tự động lưu món vừa tạo vào repository để có thể tìm kiếm, bookmark và hiển thị lại bất cứ lúc nào
+    saveRecipe(result);
+
+    return result;
   }
 }
