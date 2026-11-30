@@ -175,7 +175,7 @@ class RecipeRepository implements IRecipeRepository {
         description:
             'Món chay thanh đạm giàu đạm thực vật, đậu hũ rán vàng béo ngậy ngập trong nước sốt cà chua sánh đỏ quyện hương nấm.',
         imageUrl:
-            'https://images.unsplash.com/photo-1546069901-d7037701da52?auto=format&fit=crop&w=600&q=80',
+            'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=600&q=80',
         cookTimeMinutes: 20,
         difficulty: 'Dễ',
         servings: 2,

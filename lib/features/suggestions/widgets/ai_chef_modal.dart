@@ -23,30 +23,23 @@ class AiChefModal extends StatefulWidget {
 
 class _AiChefModalState extends State<AiChefModal> {
   late Set<String> _selectedFoodIds;
-  String _selectedStyle = '🍚 Đậm đà đưa cơm';
+  String _selectedStyle = '🍖 Món mặn';
   bool _isLoading = false;
   String _loadingStep = 'Đang phân tích nguyên liệu...';
 
   final List<String> _styles = [
-    '🍚 Đậm đà đưa cơm',
-    '⏱️ Nhanh gọn (< 15p)',
-    '🍲 Món canh ấm nóng',
-    '🥗 Thanh đạm Healthy',
+    '🍖 Món mặn',
+    '🍲 Món canh',
+    '🥗 Món chay',
+    '🍰 Món ngọt',
+    '⏱️ Nấu nhanh (< 15p)',
   ];
 
   @override
   void initState() {
     super.initState();
-    // Mặc định chọn sẵn tất cả món cận date để ưu tiên giải cứu
-    _selectedFoodIds = widget.fridgeFoods
-        .where((f) => f.isExpiringSoon || f.daysUntilExpiry <= 2)
-        .map((f) => f.id)
-        .toSet();
-
-    // Nếu không có món cận date thì chọn 3 món đầu tiên
-    if (_selectedFoodIds.isEmpty && widget.fridgeFoods.isNotEmpty) {
-      _selectedFoodIds = widget.fridgeFoods.take(3).map((f) => f.id).toSet();
-    }
+    // Mặc định để trống chưa chọn gì, để người dùng tự do chọn nguyên liệu mình muốn nấu
+    _selectedFoodIds = <String>{};
   }
 
   void _selectAll() {

@@ -39,6 +39,26 @@ class FamilyViewModel extends ChangeNotifier {
     return success;
   }
 
+  Future<bool> deleteGroup() async {
+    final success = await _familyRepository.deleteGroup();
+    if (success) {
+      await loadFamilyGroup();
+      _statusMessage = 'Đã xóa nhóm gia đình thành công';
+      notifyListeners();
+    }
+    return success;
+  }
+
+  Future<bool> leaveGroup() async {
+    final success = await _familyRepository.leaveGroup();
+    if (success) {
+      await loadFamilyGroup();
+      _statusMessage = 'Đã rời khỏi nhóm gia đình';
+      notifyListeners();
+    }
+    return success;
+  }
+
   Future<String?> tryInvite(String method) async {
     try {
       final link = await _familyRepository.generateInviteLink(method);
@@ -53,6 +73,16 @@ class FamilyViewModel extends ChangeNotifier {
     if (success) {
       await loadFamilyGroup();
       _statusMessage = 'Đã gửi lời mời tới $phone';
+      notifyListeners();
+    }
+    return success;
+  }
+
+  Future<bool> inviteByEmail(String email) async {
+    final success = await _familyRepository.inviteByEmail(email);
+    if (success) {
+      await loadFamilyGroup();
+      _statusMessage = 'Đã gửi lời mời tới $email';
       notifyListeners();
     }
     return success;

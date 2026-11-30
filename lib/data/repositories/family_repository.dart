@@ -5,8 +5,11 @@ import '../models/food_model.dart';
 abstract class IFamilyRepository {
   Future<FamilyGroupModel> getFamilyGroup();
   Future<bool> removeMember(String memberId);
+  Future<bool> deleteGroup();
+  Future<bool> leaveGroup();
   Future<String> generateInviteLink(String method);
   Future<bool> inviteByPhone(String phone);
+  Future<bool> inviteByEmail(String email);
   Future<void> updateGroupName(String newName);
   Future<void> updateCurrentUserName(String newName);
   Future<void> updateCurrentUserAvatarColor(Color newColor);
@@ -66,6 +69,40 @@ class FamilyRepository implements IFamilyRepository {
   }
 
   @override
+  Future<bool> deleteGroup() async {
+    await Future.delayed(const Duration(milliseconds: 100));
+    // Reset nhóm về mặc định chỉ còn tài khoản Chủ hộ của người dùng
+    _familyGroup = FamilyGroupModel(
+      id: 'family_${DateTime.now().millisecondsSinceEpoch}',
+      name: 'Nhà mình',
+      maxMembers: 2,
+      isPremium: false,
+      members: [
+        FamilyMemberModel(
+          id: 'mem_1',
+          name: 'Vũ',
+          role: 'Chủ hộ',
+          avatarLetter: 'V',
+          avatarBgColor: const Color(0xFFD6ECD9),
+          isOwner: true,
+          isCurrentUser: true,
+          joinedDate: DateTime.now(),
+        ),
+      ],
+    );
+    return true;
+  }
+
+  @override
+  Future<bool> leaveGroup() async {
+    await Future.delayed(const Duration(milliseconds: 100));
+    final updatedMembers =
+        _familyGroup.members.where((m) => !m.isCurrentUser).toList();
+    _familyGroup = _familyGroup.copyWith(members: updatedMembers);
+    return true;
+  }
+
+  @override
   Future<void> updateGroupName(String newName) async {
     await Future.delayed(const Duration(milliseconds: 100));
     _familyGroup = _familyGroup.copyWith(name: newName);
@@ -114,6 +151,34 @@ class FamilyRepository implements IFamilyRepository {
       name: 'Thành viên (...$suffix)',
       role: 'Thành viên',
       avatarLetter: 'T',
+      avatarBgColor: const Color(0xFFE8F5E9),
+      isOwner: false,
+      isCurrentUser: false,
+      joinedDate: DateTime.now(),
+    );
+    _familyGroup = _familyGroup.copyWith(
+      members: [..._familyGroup.members, newMember],
+    );
+    return true;
+  }
+
+  @override
+  Future<bool> inviteByEmail(String email) async {
+    await Future.delayed(const Duration(milliseconds: 100));
+    if (_familyGroup.isFull && !_familyGroup.isPremium) {
+      return false;
+    }
+    final rawName = email.contains('@') ? email.split('@').first : email;
+    final displayName = rawName.isNotEmpty
+        ? rawName[0].toUpperCase() + rawName.substring(1)
+        : 'Thành viên mới';
+    final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'G';
+
+    final newMember = FamilyMemberModel(
+      id: 'mem_${DateTime.now().millisecondsSinceEpoch}',
+      name: displayName,
+      role: 'Thành viên',
+      avatarLetter: initial,
       avatarBgColor: const Color(0xFFE8F5E9),
       isOwner: false,
       isCurrentUser: false,
