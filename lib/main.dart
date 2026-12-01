@@ -1,26 +1,22 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'core/theme/app_theme.dart';
-import 'core/routes/app_routes.dart';
 
-void main() {
+import 'app.dart';
+import 'features/auth/data/auth_service.dart';
+import 'firebase_options.dart';
+
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const FoodSaveApp());
-}
 
-class FoodSaveApp extends StatelessWidget {
-  const FoodSaveApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'FoodSave',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      initialRoute: AppRoutes.suggestions,
-      onGenerateRoute: AppRoutes.onGenerateRoute,
-    );
+  // Nếu chưa chạy `flutterfire configure`, app vẫn mở được ở chế độ demo.
+  var firebaseReady = false;
+  try {
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    firebaseReady = true;
+  } catch (e) {
+    debugPrint('Firebase chưa sẵn sàng: $e');
   }
-}
 
-// Alias for compatibility
-typedef MyApp = FoodSaveApp;
+  runApp(FoodSaveApp(auth: AuthService(firebaseReady: firebaseReady)));
+}

@@ -1,20 +1,29 @@
-name: food_save
-description: "FoodSave - Ứng dụng quản lý thực phẩm và gợi ý món ăn thông minh"
-publish_to: "none"
+name: foodsave
+description: FoodSave - Tủ lạnh thông minh, gia đình kết nối, tiết kiệm mỗi ngày.
+publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: ">=3.0.0 <4.0.0"
+  sdk: ^3.4.0
 
 dependencies:
   flutter:
     sdk: flutter
-  cupertino_icons: ^1.0.8
+  go_router: ^14.2.0
+  provider: ^6.1.2
+  firebase_core: ^3.15.2
+  firebase_auth: ^5.7.0
+  cloud_firestore: ^5.6.12
+  firebase_storage: ^12.4.10
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^3.0.0
+  flutter_lints: ^4.0.0
 
 flutter:
   uses-material-design: true
+  # Khi có ảnh minh hoạ cho màn Chào mừng, bỏ comment 2 dòng dưới
+  # và đặt ảnh vào assets/images/welcome_family.jpg
+  # assets:
+  #   - assets/images/
