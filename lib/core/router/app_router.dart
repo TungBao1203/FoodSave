@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 
 import '../../features/add_food/presentation/add_food_screen.dart';
+import '../../features/add_food/presentation/manual_add_food_screen.dart';
 import '../../features/ai_recipes/presentation/ai_recipes_screen.dart';
 import '../../features/ai_recipes/presentation/recipe_detail_screen.dart';
 import '../../features/ai_result/presentation/ai_result_screen.dart';
@@ -13,10 +14,21 @@ import '../../features/home/presentation/home_screen.dart';
 import '../../features/premium/presentation/premium_screen.dart';
 import '../../features/welcome/presentation/welcome_screen.dart';
 import '../../shared/widgets/main_shell.dart';
+import '../../features/auth/data/auth_service.dart';
 import 'routes.dart';
 
-final appRouter = GoRouter(
+/// Tạo router gắn với trạng thái đăng nhập:
+/// - chưa đăng nhập mà vào màn trong app -> đưa về Chào mừng
+/// - đã đăng nhập mà đứng ở Chào mừng/Đăng nhập -> đưa vào Trang chủ
+GoRouter createRouter(AuthService auth) => GoRouter(
   initialLocation: Routes.welcome,
+  refreshListenable: auth,
+  redirect: (context, state) {
+    final isPublic = Routes.publicRoutes.contains(state.matchedLocation);
+    if (!auth.isSignedIn && !isPublic) return Routes.welcome;
+    if (auth.isSignedIn && isPublic) return Routes.home;
+    return null;
+  },
   routes: [
     // --- Onboarding / auth ---
     GoRoute(path: Routes.welcome, builder: (_, __) => const WelcomeScreen()),
@@ -46,6 +58,9 @@ final appRouter = GoRouter(
 
     // --- Màn push phía trên thanh tab ---
     GoRoute(path: Routes.addFood, builder: (_, __) => const AddFoodScreen()),
+    GoRoute(
+        path: Routes.addFoodManual,
+        builder: (_, __) => const ManualAddFoodScreen()),
     GoRoute(path: Routes.aiScan, builder: (_, __) => const AiScanScreen()),
     GoRoute(path: Routes.aiResult, builder: (_, __) => const AiResultScreen()),
     GoRoute(path: Routes.premium, builder: (_, __) => const PremiumScreen()),
