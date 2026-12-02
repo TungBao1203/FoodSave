@@ -3,41 +3,71 @@
 ```
 lib/
 │
-├── main.dart                                    # Điểm khởi chạy ứng dụng
+├── main.dart                                    # Điểm khởi chạy ứng dụng & khởi tạo Firebase
+├── app.dart                                     # Cấu hình FoodSaveApp, MultiProvider & GoRouter
+├── firebase_options.dart                        # Cấu hình Firebase (foodsave-58919) cho Android & iOS
 │
 ├── core/
-│   ├── theme/
-│   │   ├── app_colors.dart                      # Bảng màu chuẩn thiết kế FoodSave
-│   │   └── app_theme.dart                       # Cấu hình ThemeData Material 3
+│   ├── app_colors.dart                          # Bảng màu chung toàn ứng dụng
+│   ├── app_theme.dart                           # ThemeData chung toàn ứng dụng
 │   ├── constants/
 │   │   └── app_constants.dart                   # Hằng số ứng dụng
+│   ├── router/
+│   │   ├── app_router.dart                      # Định tuyến GoRouter & bảo vệ phiên đăng nhập
+│   │   └── routes.dart                          # Danh sách đường dẫn toàn ứng dụng
 │   ├── routes/
-│   │   └── app_routes.dart                      # Định tuyến điều hướng cả 4 màn hình
+│   │   └── app_routes.dart                      # Định tuyến cũ (tham chiếu)
 │   ├── services/
 │   │   ├── gemini_service.dart                  # Tích hợp Google Gemini 2.5 Flash & dynamic fallback
-│   │   └── audio_alarm_service.dart             # Dịch vụ chuông báo Ting Ting Ting đa nền tảng
+│   │   └── audio_alarm_service.dart             # Dịch vụ chuông báo hẹn giờ nấu ăn
+│   ├── theme/
+│   │   ├── app_colors.dart                      # Bảng màu giao diện Màn 07–10
+│   │   └── app_theme.dart                       # Cấu hình ThemeData Màn 07–10
 │   └── utils/
-│       └── ingredient_scaler.dart               # Tiện ích co giãn định lượng nguyên liệu chính xác
+│       ├── date_utils.dart                      # Tiện ích xử lý ngày/hạn sử dụng
+│       └── ingredient_scaler.dart               # Tiện ích co giãn định lượng nguyên liệu theo khẩu phần
 │
 ├── data/
 │   ├── models/
-│   │   ├── food_model.dart                      # Model thực phẩm tủ lạnh
+│   │   ├── food_model.dart                      # Model thực phẩm cho AI gợi ý
 │   │   ├── recipe_model.dart                    # Model công thức & nguyên liệu
-│   │   └── family_member_model.dart             # Model nhóm và thành viên gia đình
-│   │
+│   │   └── family_member_model.dart             # Model nhóm, thành viên & lời mời gia đình
 │   └── repositories/
 │       ├── recipe_repository.dart               # Cung cấp, gợi ý, lưu & bookmark công thức
-│       └── family_repository.dart               # Quản lý thành viên, định mức & tủ lạnh dùng chung
+│       ├── family_repository.dart               # Interface IFamilyRepository & fallback chế độ demo
+│       └── firestore_family_repository.dart     # Kết nối Cloud Firestore thật (users, families, invitations)
 │
 ├── features/
+│   ├── welcome/                                 # Màn hình 01: Chào mừng
+│   │   └── presentation/welcome_screen.dart
+│   │
+│   ├── auth/                                    # Màn hình 02: Đăng ký / Đăng nhập (Email & OTP)
+│   │   ├── data/auth_service.dart               # Dịch vụ FirebaseAuth dùng chung toàn app
+│   │   └── presentation/
+│   │       ├── auth_layout.dart
+│   │       ├── login_screen.dart
+│   │       └── phone_screen.dart
+│   │
+│   ├── home/                                    # Màn hình 03: Trang chủ
+│   │   └── presentation/home_screen.dart
+│   │
+│   ├── fridge/                                  # Màn hình 04: Tủ lạnh
+│   │   └── presentation/fridge_screen.dart
+│   │
+│   ├── add_food/                                # Màn hình 05: Thêm thực phẩm
+│   │   └── presentation/
+│   │       ├── add_food_screen.dart
+│   │       └── manual_add_food_screen.dart
+│   │
 │   ├── suggestions/                             # Màn hình 07: AI gợi ý món ăn
 │   │   ├── views/suggestions_screen.dart
 │   │   ├── viewmodels/suggestions_viewmodel.dart
 │   │   └── widgets/
-│   │       ├── ai_chef_modal.dart               # Studio tương tác tạo món thông minh
+│   │       ├── ai_chef_modal.dart               # Studio tương tác tạo món AI từ tủ lạnh chung
 │   │       ├── ai_priority_banner.dart
 │   │       ├── filter_chips_bar.dart
 │   │       ├── featured_recipe_card.dart
+│   │       ├── meal_planner_promo_card.dart
 │   │       └── recipe_tile_card.dart
 │   │
 │   ├── recipe_detail/                           # Màn hình 08: Chi tiết công thức
@@ -45,16 +75,19 @@ lib/
 │   │   ├── viewmodels/recipe_detail_viewmodel.dart
 │   │   └── widgets/
 │   │       ├── cooking_timer_modal.dart         # Đồng hồ hẹn giờ con lăn tuần hoàn & chuông báo
-│   │       ├── recipe_stats_row.dart            # Dòng thông số tương tác & co giãn khẩu phần
+│   │       ├── recipe_stats_row.dart            # Thông số tương tác & co giãn khẩu phần
 │   │       ├── ingredient_item_widget.dart
 │   │       └── cooking_step_widget.dart
 │   │
-│   ├── family/                                  # Màn hình 09: Quản lý gia đình
-│   │   ├── views/family_screen.dart
+│   ├── family/                                  # Màn hình 09: Quản lý gia đình (Cloud Firestore)
+│   │   ├── views/family_screen.dart             # Master-Detail, mã mời 6 ký tự, lời mời Gmail
 │   │   ├── viewmodels/family_viewmodel.dart
 │   │   └── widgets/
-│   │       ├── family_settings_sheet.dart       # BottomSheet Cài đặt chuẩn
-│   │       └── ...
+│   │       ├── family_settings_sheet.dart       # Cài đặt cá nhân (FirebaseAuth), Premium & rời nhóm
+│   │       ├── family_group_card.dart
+│   │       ├── invite_method_card.dart
+│   │       ├── member_list_tile.dart
+│   │       └── upgrade_family_banner.dart
 │   │
 │   └── premium/                                 # Màn hình 10: FoodSave Premium
 │       ├── views/premium_screen.dart
@@ -64,39 +97,22 @@ lib/
 │           └── feature_comparison_table.dart
 │
 └── shared/
+    ├── data/
+    │   └── food_repository.dart                 # Nguồn dữ liệu tủ lạnh dùng chung (Provider)
+    ├── models/
+    │   └── food_item.dart                       # Model thực phẩm tủ lạnh dùng chung
     └── widgets/
-        ├── app_bottom_nav_bar.dart              # Thanh điều hướng mẫu
-        └── app_leaf_logo.dart                   # Logo lá xanh FoodSave
+        ├── main_shell.dart                      # Khung 4 tab chính & NavigationBar
+        ├── placeholder_screen.dart              # Màn tạm cho tính năng đang phát triển
+        ├── app_leaf_logo.dart                   # Logo lá xanh FoodSave
+        ├── app_bottom_nav_bar.dart
+        ├── app_buttons.dart
+        ├── app_card.dart
+        ├── app_logo.dart
+        ├── app_top_bar.dart
+        ├── expiry_badge.dart
+        ├── feature_chip.dart
+        ├── food_item_card.dart
+        ├── page_dots.dart
+        └── section_header.dart
 ```
-
----
-
-## 🚀 Hướng Dẫn Cài Đặt & Chạy Ứng Dụng
-
-### Yêu cầu môi trường
-* Flutter SDK: `>=3.0.0`
-* Dart SDK: `>=3.0.0`
-
-### Các bước khởi chạy
-1. Clone repository và chuyển sang nhánh `Hoai-Vu`:
-   ```bash
-   git clone https://github.com/TungBao1203/FoodSave.git
-   cd FoodSave
-   git checkout Hoai-Vu
-   ```
-2. Cài đặt các gói phụ thuộc (Dependencies):
-   ```bash
-   flutter pub get
-   ```
-3. Chạy kiểm tra tĩnh (Static Analysis):
-   ```bash
-   dart analyze lib/features/suggestions lib/features/recipe_detail lib/features/family lib/features/premium lib/data lib/core/services
-   ```
-4. Chạy kiểm thử tự động (Unit / Widget Tests):
-   ```bash
-   flutter test
-   ```
-5. Chạy ứng dụng trên máy ảo hoặc thiết bị thật:
-   ```bash
-   flutter run
-   ```

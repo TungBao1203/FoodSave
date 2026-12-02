@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../../../data/repositories/family_repository.dart';
+import '../../../data/repositories/firestore_family_repository.dart';
 
 enum SubscriptionPlan { monthly, yearly }
 
@@ -7,7 +8,7 @@ class PremiumViewModel extends ChangeNotifier {
   final IFamilyRepository _familyRepository;
 
   PremiumViewModel({IFamilyRepository? familyRepository})
-      : _familyRepository = familyRepository ?? FamilyRepository();
+      : _familyRepository = familyRepository ?? FirestoreFamilyRepository();
 
   SubscriptionPlan _selectedPlan = SubscriptionPlan.yearly;
   SubscriptionPlan get selectedPlan => _selectedPlan;

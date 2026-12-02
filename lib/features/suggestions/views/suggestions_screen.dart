@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/routes/app_routes.dart';
+import '../../../core/router/routes.dart';
+import '../../../data/models/food_model.dart';
 import '../../../data/models/recipe_model.dart';
+import '../../../shared/data/food_repository.dart';
+import '../../../shared/models/food_item.dart';
 import '../../../shared/widgets/app_leaf_logo.dart';
-import '../../../shared/widgets/app_bottom_nav_bar.dart';
 import '../viewmodels/suggestions_viewmodel.dart';
 import '../widgets/ai_priority_banner.dart';
 import '../widgets/ai_chef_modal.dart';
@@ -34,27 +38,35 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
     super.dispose();
   }
 
-  void _onBottomNavTapped(int index) {
-    if (index == 2) return; // already here
-    if (index == 3) {
-      Navigator.pushReplacementNamed(context, AppRoutes.family);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            index == 0
-                ? 'Màn hình Trang chủ do Thành viên 1 phụ trách'
-                : 'Màn hình Tủ lạnh do Thành viên 2 phụ trách',
-          ),
-          duration: const Duration(seconds: 1),
-        ),
-      );
+  // Lấy danh sách thực phẩm thực tế từ Tủ lạnh chung (FoodRepository) của nhóm
+  Future<List<FoodModel>> _loadSharedFridgeFoods() async {
+    try {
+      final sharedRepo = context.read<FoodRepository>();
+      final items = sharedRepo.items;
+      if (items.isNotEmpty) {
+        return items
+            .map(
+              (item) => FoodModel(
+                id: item.id,
+                name: item.name,
+                quantity: item.quantity,
+                unit: item.unit,
+                daysUntilExpiry: item.daysLeft,
+                category: item.category.label,
+                isExpiringSoon: item.status != ExpiryStatus.fresh,
+              ),
+            )
+            .toList();
+      }
+    } catch (_) {
+      // Fallback nếu màn hình chạy độc lập ngoài MultiProvider
     }
+    return await _viewModel.getFridgeFoods();
   }
 
   // Mở AI Chef Studio để người dùng tùy chọn nguyên liệu và phong cách ẩm thực
   void _handleGenerateAiRecipe() async {
-    final fridgeFoods = await _viewModel.getFridgeFoods();
+    final fridgeFoods = await _loadSharedFridgeFoods();
     if (!mounted) return;
 
     final aiRecipe = await showModalBottomSheet<RecipeModel?>(
@@ -75,10 +87,9 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
     );
 
     if (aiRecipe != null && mounted) {
-      await Navigator.pushNamed(
-        context,
-        AppRoutes.recipeDetail,
-        arguments: aiRecipe, // Truyền trực tiếp món AI vừa tạo sang Màn hình 08
+      await context.push(
+        Routes.recipe(aiRecipe.id),
+        extra: aiRecipe, // Truyền trực tiếp món AI vừa tạo sang Màn hình 08
       );
       if (mounted) {
         _viewModel.refreshSuggestions();
@@ -143,10 +154,9 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
                         recipe: item,
                         onTap: () async {
                           Navigator.pop(ctx);
-                          await Navigator.pushNamed(
-                            context,
-                            AppRoutes.recipeDetail,
-                            arguments: item,
+                          await context.push(
+                            Routes.recipe(item.id),
+                            extra: item,
                           );
                           if (mounted) {
                             _viewModel.refreshSuggestions();
@@ -210,10 +220,8 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
                             recipe: _viewModel.featuredRecipe!,
                             activeFilter: _viewModel.selectedFilter,
                             onTap: () {
-                              Navigator.pushNamed(
-                                context,
-                                AppRoutes.recipeDetail,
-                                arguments: _viewModel.featuredRecipe!.id,
+                              context.push(
+                                Routes.recipe(_viewModel.featuredRecipe!.id),
                               );
                             },
                           ),
@@ -289,11 +297,7 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
                               return RecipeTileCard(
                                 recipe: recipe,
                                 onTap: () {
-                                  Navigator.pushNamed(
-                                    context,
-                                    AppRoutes.recipeDetail,
-                                    arguments: recipe.id,
-                                  );
+                                  context.push(Routes.recipe(recipe.id));
                                 },
                               );
                             },
@@ -303,10 +307,6 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
                     ),
                   ),
                 ),
-          bottomNavigationBar: AppBottomNavBar(
-            currentIndex: 2, // "Món AI"
-            onTap: _onBottomNavTapped,
-          ),
         );
       },
     );

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/routes/app_routes.dart';
+import '../../../core/router/routes.dart';
 import '../../../data/models/recipe_model.dart';
-import '../../../shared/widgets/app_bottom_nav_bar.dart';
 import '../viewmodels/recipe_detail_viewmodel.dart';
 import '../widgets/ingredient_item_widget.dart';
 import '../widgets/cooking_step_widget.dart';
@@ -425,7 +425,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                       // Add to Weekly Meal Plan (Premium)
                       InkWell(
                         onTap: () {
-                          Navigator.pushNamed(context, AppRoutes.premium);
+                          context.push(Routes.premium);
                         },
                         borderRadius: BorderRadius.circular(14),
                         child: Container(
@@ -525,16 +525,6 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                     ],
                   ),
                 ),
-          bottomNavigationBar: AppBottomNavBar(
-            currentIndex: 2, // Active on Món AI
-            onTap: (index) {
-              if (index == 2) {
-                Navigator.pop(context);
-              } else if (index == 3) {
-                Navigator.pushReplacementNamed(context, AppRoutes.family);
-              }
-            },
-          ),
         );
       },
     );

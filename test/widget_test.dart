@@ -1,13 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:food_save/main.dart';
+import 'package:foodsave/app.dart';
+import 'package:foodsave/features/auth/data/auth_service.dart';
 
 void main() {
   testWidgets('FoodSave app smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const FoodSaveApp());
+    final auth = AuthService(firebaseReady: false);
+    await tester.pumpWidget(FoodSaveApp(auth: auth));
     await tester.pumpAndSettle();
 
-    // Verify that the title of Screen 07 is rendered
-    expect(find.text('Gợi ý món ăn'), findsOneWidget);
+    // Verify that the WelcomeScreen is rendered when signed out
+    expect(find.text('Đăng nhập'), findsOneWidget);
   });
 }

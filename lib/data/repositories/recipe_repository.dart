@@ -929,7 +929,7 @@ class RecipeRepository implements IRecipeRepository {
     try {
       return _recipes.firstWhere((r) => r.id == id);
     } catch (_) {
-      return null;
+      return _recipes.isNotEmpty ? _recipes.first : null;
     }
   }
 

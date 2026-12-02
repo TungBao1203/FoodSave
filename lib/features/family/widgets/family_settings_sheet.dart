@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
@@ -15,6 +17,7 @@ enum _SettingsStep { menu, personalInfo }
 class FamilySettingsSheet extends StatefulWidget {
   final String currentGroupName;
   final String currentUserName;
+  final String? currentUserEmail;
   final bool isPremium;
   final ValueChanged<String> onUpdateUserName;
   final VoidCallback onNavigateToPremium;
@@ -24,6 +27,7 @@ class FamilySettingsSheet extends StatefulWidget {
     super.key,
     required this.currentGroupName,
     required this.currentUserName,
+    this.currentUserEmail,
     this.isPremium = false,
     required this.onUpdateUserName,
     required this.onNavigateToPremium,
@@ -40,13 +44,50 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
   // Dữ liệu Cá nhân người dùng
   late String _userName;
   late final TextEditingController _nicknameController;
-  String _userEmail = 'vunh5689.edit@gmail.com';
+  late String _userEmail;
+
+  User? get _firebaseUser {
+    try {
+      return FirebaseAuth.instance.currentUser;
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _userName = widget.currentUserName;
     _nicknameController = TextEditingController(text: _userName);
+    final passedEmail = widget.currentUserEmail?.trim();
+    final fbEmail = _firebaseUser?.email?.trim();
+    if (passedEmail != null && passedEmail.isNotEmpty) {
+      _userEmail = passedEmail;
+    } else if (fbEmail != null && fbEmail.isNotEmpty) {
+      _userEmail = fbEmail;
+    } else {
+      _userEmail = 'Chế độ demo (chưa liên kết email)';
+    }
+  }
+
+  String _mapAuthError(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'Mật khẩu hiện tại không đúng.';
+      case 'invalid-email':
+        return 'Địa chỉ email không hợp lệ.';
+      case 'email-already-in-use':
+        return 'Email này đã được sử dụng cho tài khoản khác.';
+      case 'weak-password':
+        return 'Mật khẩu mới quá yếu (cần ít nhất 6 ký tự).';
+      case 'requires-recent-login':
+        return 'Phiên đăng nhập đã cũ. Vui lòng đăng xuất và đăng nhập lại trước khi thực hiện.';
+      case 'too-many-requests':
+        return 'Thử quá nhiều lần. Vui lòng đợi ít phút rồi thử lại.';
+      default:
+        return 'Thao tác thất bại (${e.code}). Vui lòng thử lại.';
+    }
   }
 
   @override
@@ -55,11 +96,12 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
     super.dispose();
   }
 
-  // 1. Hộp thoại Đổi email (Bắt buộc xác thực mật khẩu vì lý do bảo mật)
+  // 1. Hộp thoại Đổi email (Bắt buộc xác thực mật khẩu với FirebaseAuth thật)
   void _showChangeEmailDialog() {
     final emailCtrl = TextEditingController();
     final passCtrl = TextEditingController();
     bool obscurePassword = true;
+    bool isSubmitting = false;
 
     showDialog(
       context: context,
@@ -73,13 +115,14 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Vì lý do bảo mật, vui lòng nhập địa chỉ email mới và mật khẩu của bạn để xác nhận:',
+                  'Vì lý do bảo mật, vui lòng nhập địa chỉ email mới và mật khẩu hiện tại của bạn để xác nhận:',
                   style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
                 ),
                 const SizedBox(height: 14),
                 TextField(
                   controller: emailCtrl,
                   keyboardType: TextInputType.emailAddress,
+                  enabled: !isSubmitting,
                   decoration: const InputDecoration(
                     labelText: 'Địa chỉ email mới',
                     hintText: 'vidu@gmail.com',
@@ -91,6 +134,7 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
                 TextField(
                   controller: passCtrl,
                   obscureText: obscurePassword,
+                  enabled: !isSubmitting,
                   decoration: InputDecoration(
                     labelText: 'Mật khẩu xác nhận',
                     prefixIcon: const Icon(Icons.lock_outline_rounded),
@@ -114,51 +158,113 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx),
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
               child: const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
             ),
             ElevatedButton(
-              onPressed: () {
-                final newEmail = emailCtrl.text.trim();
-                final password = passCtrl.text.trim();
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      final newEmail = emailCtrl.text.trim();
+                      final password = passCtrl.text.trim();
 
-                if (newEmail.isEmpty || !newEmail.contains('@')) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Vui lòng nhập địa chỉ email mới hợp lệ!'),
-                      backgroundColor: AppColors.danger,
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                  return;
-                }
+                      if (newEmail.isEmpty || !newEmail.contains('@')) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Vui lòng nhập địa chỉ email mới hợp lệ!'),
+                            backgroundColor: AppColors.danger,
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                        return;
+                      }
 
-                if (password.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Vui lòng nhập mật khẩu để xác nhận!'),
-                      backgroundColor: AppColors.danger,
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                  return;
-                }
+                      if (password.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Vui lòng nhập mật khẩu để xác nhận!'),
+                            backgroundColor: AppColors.danger,
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                        return;
+                      }
 
-                setState(() => _userEmail = newEmail);
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Đã cập nhật email thành: $newEmail'),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-              },
+                      final user = _firebaseUser;
+                      if (user != null && user.email != null && user.email!.isNotEmpty) {
+                        setDialogState(() => isSubmitting = true);
+                        try {
+                          final cred = EmailAuthProvider.credential(
+                            email: user.email!,
+                            password: password,
+                          );
+                          await user.reauthenticateWithCredential(cred);
+                          await user.verifyBeforeUpdateEmail(newEmail);
+                          await FirebaseFirestore.instance
+                              .collection('users')
+                              .doc(user.uid)
+                              .set({'pendingEmail': newEmail}, SetOptions(merge: true));
+
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Đã gửi liên kết xác minh tới $newEmail. Hãy mở hộp thư để hoàn tất đổi email!',
+                                ),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                        } on FirebaseAuthException catch (e) {
+                          setDialogState(() => isSubmitting = false);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(_mapAuthError(e)),
+                                backgroundColor: AppColors.danger,
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          setDialogState(() => isSubmitting = false);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Không thể đổi email: $e'),
+                                backgroundColor: AppColors.danger,
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                        }
+                        return;
+                      }
+
+                      // Chế độ demo
+                      setState(() => _userEmail = newEmail);
+                      Navigator.pop(ctx);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Đã cập nhật email thành: $newEmail'),
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    },
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
-              child: const Text('Xác nhận'),
+              child: isSubmitting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Xác nhận'),
             ),
           ],
         ),
@@ -166,173 +272,324 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
     );
   }
 
-  // 2. Hộp thoại Đổi mật khẩu
+  // 2. Hộp thoại Đổi mật khẩu (Kết nối FirebaseAuth thật)
   void _showChangePasswordDialog() {
     final oldPassCtrl = TextEditingController();
     final newPassCtrl = TextEditingController();
     final confirmPassCtrl = TextEditingController();
+    bool isSubmitting = false;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Đổi mật khẩu', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: oldPassCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Mật khẩu hiện tại',
-                  prefixIcon: Icon(Icons.lock_outline_rounded),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: newPassCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Mật khẩu mới',
-                  prefixIcon: Icon(Icons.key_rounded),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: confirmPassCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Xác nhận mật khẩu mới',
-                  prefixIcon: Icon(Icons.key_rounded),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final oldPass = oldPassCtrl.text.trim();
-              final newPass = newPassCtrl.text.trim();
-              final confirmPass = confirmPassCtrl.text.trim();
-
-              if (oldPass.isEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Vui lòng nhập mật khẩu hiện tại!'),
-                    backgroundColor: AppColors.danger,
-                    behavior: SnackBarBehavior.floating,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text('Đổi mật khẩu', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: oldPassCtrl,
+                  obscureText: true,
+                  enabled: !isSubmitting,
+                  decoration: const InputDecoration(
+                    labelText: 'Mật khẩu hiện tại',
+                    prefixIcon: Icon(Icons.lock_outline_rounded),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
                   ),
-                );
-                return;
-              }
-
-              if (newPass.length < 6) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Mật khẩu mới phải có ít nhất 6 ký tự!'),
-                    backgroundColor: AppColors.danger,
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-                return;
-              }
-
-              if (newPass == oldPass) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Mật khẩu mới không được trùng với mật khẩu cũ!'),
-                    backgroundColor: AppColors.danger,
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-                return;
-              }
-
-              if (newPass != confirmPass) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Mật khẩu xác nhận không khớp!'),
-                    backgroundColor: AppColors.danger,
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-                return;
-              }
-
-              // TODO: Khi nhóm kết nối Firebase Auth, chỉ cần gọi:
-              // await FirebaseAuth.instance.currentUser?.updatePassword(newPass);
-
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Đã cập nhật mật khẩu mới thành công!'),
-                  behavior: SnackBarBehavior.floating,
                 ),
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: newPassCtrl,
+                  obscureText: true,
+                  enabled: !isSubmitting,
+                  decoration: const InputDecoration(
+                    labelText: 'Mật khẩu mới',
+                    prefixIcon: Icon(Icons.key_rounded),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: confirmPassCtrl,
+                  obscureText: true,
+                  enabled: !isSubmitting,
+                  decoration: const InputDecoration(
+                    labelText: 'Xác nhận mật khẩu mới',
+                    prefixIcon: Icon(Icons.key_rounded),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+                  ),
+                ),
+              ],
             ),
-            child: const Text('Lưu mật khẩu'),
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+              child: const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
+            ),
+            ElevatedButton(
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      final oldPass = oldPassCtrl.text.trim();
+                      final newPass = newPassCtrl.text.trim();
+                      final confirmPass = confirmPassCtrl.text.trim();
+
+                      if (oldPass.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Vui lòng nhập mật khẩu hiện tại!'),
+                            backgroundColor: AppColors.danger,
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                        return;
+                      }
+
+                      if (newPass.length < 6) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Mật khẩu mới phải có ít nhất 6 ký tự!'),
+                            backgroundColor: AppColors.danger,
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                        return;
+                      }
+
+                      if (newPass == oldPass) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Mật khẩu mới không được trùng với mật khẩu cũ!'),
+                            backgroundColor: AppColors.danger,
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                        return;
+                      }
+
+                      if (newPass != confirmPass) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Mật khẩu xác nhận không khớp!'),
+                            backgroundColor: AppColors.danger,
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                        return;
+                      }
+
+                      final user = _firebaseUser;
+                      if (user != null && user.email != null && user.email!.isNotEmpty) {
+                        setDialogState(() => isSubmitting = true);
+                        try {
+                          final cred = EmailAuthProvider.credential(
+                            email: user.email!,
+                            password: oldPass,
+                          );
+                          await user.reauthenticateWithCredential(cred);
+                          await user.updatePassword(newPass);
+
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Đã cập nhật mật khẩu mới thành công trên Firebase!'),
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                        } on FirebaseAuthException catch (e) {
+                          setDialogState(() => isSubmitting = false);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(_mapAuthError(e)),
+                                backgroundColor: AppColors.danger,
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          setDialogState(() => isSubmitting = false);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Không thể đổi mật khẩu: $e'),
+                                backgroundColor: AppColors.danger,
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                        }
+                        return;
+                      }
+
+                      // Chế độ demo
+                      Navigator.pop(ctx);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Đã cập nhật mật khẩu mới thành công!'),
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: isSubmitting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Lưu mật khẩu'),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  // 3. Hộp thoại Xóa tài khoản
+  // 3. Hộp thoại Xóa tài khoản (Kết nối FirebaseAuth + Firestore thật)
   void _showDeleteAccountDialog() {
+    final user = _firebaseUser;
+    final needsPassword = user != null && (user.email?.isNotEmpty ?? false);
+    final passCtrl = TextEditingController();
+    bool isSubmitting = false;
+
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(
-          children: [
-            Icon(Icons.warning_amber_rounded, color: AppColors.danger),
-            SizedBox(width: 8),
-            Text('Xóa tài khoản?', style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.bold, fontSize: 17)),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: AppColors.danger),
+              SizedBox(width: 8),
+              Text('Xóa tài khoản?', style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.bold, fontSize: 17)),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Bạn có chắc chắn muốn xóa tài khoản này khỏi FoodSave? Mọi dữ liệu cá nhân và liên kết tủ lạnh gia đình sẽ bị xóa vĩnh viễn.',
+                style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+              ),
+              if (needsPassword) ...[
+                const SizedBox(height: 14),
+                TextField(
+                  controller: passCtrl,
+                  obscureText: true,
+                  enabled: !isSubmitting,
+                  decoration: const InputDecoration(
+                    labelText: 'Nhập mật khẩu để xác nhận xóa',
+                    prefixIcon: Icon(Icons.lock_outline_rounded),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+              child: const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
+            ),
+            ElevatedButton(
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      if (user != null) {
+                        if (needsPassword && passCtrl.text.trim().isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Vui lòng nhập mật khẩu để xác nhận xóa tài khoản!'),
+                              backgroundColor: AppColors.danger,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                          return;
+                        }
+                        setDialogState(() => isSubmitting = true);
+                        try {
+                          if (needsPassword) {
+                            final cred = EmailAuthProvider.credential(
+                              email: user.email!,
+                              password: passCtrl.text.trim(),
+                            );
+                            await user.reauthenticateWithCredential(cred);
+                          }
+                          await FirebaseFirestore.instance
+                              .collection('users')
+                              .doc(user.uid)
+                              .delete();
+                          await user.delete();
+
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+                          if (mounted) {
+                            Navigator.pop(context);
+                          }
+                        } on FirebaseAuthException catch (e) {
+                          setDialogState(() => isSubmitting = false);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(_mapAuthError(e)),
+                                backgroundColor: AppColors.danger,
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          setDialogState(() => isSubmitting = false);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Không thể xóa tài khoản: $e'),
+                                backgroundColor: AppColors.danger,
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                        }
+                        return;
+                      }
+
+                      // Chế độ demo
+                      Navigator.pop(ctx);
+                      Navigator.pop(context);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Đã gửi yêu cầu xóa tài khoản thành công!'),
+                          backgroundColor: AppColors.danger,
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.danger,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: isSubmitting
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Xác nhận xóa'),
+            ),
           ],
         ),
-        content: const Text(
-          'Bạn có chắc chắn muốn xóa tài khoản này khỏi FoodSave? Mọi dữ liệu về món ăn yêu thích, lịch sử giải cứu thực phẩm và tủ lạnh gia đình sẽ bị xóa vĩnh viễn.',
-          style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Đã gửi yêu cầu xóa tài khoản thành công!'),
-                  backgroundColor: AppColors.danger,
-                  behavior: SnackBarBehavior.floating,
-                ),
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.danger,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            child: const Text('Xác nhận xóa'),
-          ),
-        ],
       ),
     );
   }
