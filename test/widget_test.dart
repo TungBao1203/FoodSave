@@ -1,13 +1,23 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:food_save/main.dart';
+import 'package:foodsave/shared/data/food_repository.dart';
 
 void main() {
-  testWidgets('FoodSave app smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const FoodSaveApp());
-    await tester.pumpAndSettle();
+  test('FoodRepository khởi tạo dữ liệu mẫu', () {
+    final repo = FoodRepository.seeded();
 
-    // Verify that the title of Screen 07 is rendered
-    expect(find.text('Gợi ý món ăn'), findsOneWidget);
+    expect(repo.total, greaterThan(0));
+    expect(repo.items.length, repo.total);
+  });
+
+  test('FoodRepository xóa thực phẩm theo ID', () {
+    final repo = FoodRepository.seeded();
+
+    final initialCount = repo.total;
+    final foodId = repo.items.first.id;
+
+    repo.remove(foodId);
+
+    expect(repo.total, initialCount - 1);
+    expect(repo.items.any((food) => food.id == foodId), isFalse);
   });
 }
