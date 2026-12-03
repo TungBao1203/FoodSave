@@ -266,6 +266,7 @@ class FirestoreFamilyRepository implements IFamilyRepository {
     return FamilyGroupModel(
       id: doc.id,
       name: (data['name'] as String?) ?? 'Nhà mình',
+      iconKey: (data['iconKey'] as String?) ?? FamilyGroupIcons.defaultKey,
       inviteCode: (data['inviteCode'] as String?) ?? 'U4RGDP',
       ownerId: ownerId,
       maxMembers: 999,
@@ -327,9 +328,12 @@ class FirestoreFamilyRepository implements IFamilyRepository {
   }
 
   @override
-  Future<FamilyGroupModel> createGroup(String name) async {
+  Future<FamilyGroupModel> createGroup(
+    String name, {
+    String iconKey = FamilyGroupIcons.defaultKey,
+  }) async {
     final user = _currentUser;
-    if (user == null) return _fallback.createGroup(name);
+    if (user == null) return _fallback.createGroup(name, iconKey: iconKey);
 
     final trimmed = name.trim().isNotEmpty ? name.trim() : 'Nhóm gia đình mới';
     final displayName = _resolveDisplayName(user);
@@ -341,6 +345,7 @@ class FirestoreFamilyRepository implements IFamilyRepository {
     final newRef = _familiesCol.doc();
     await newRef.set({
       'name': trimmed,
+      'iconKey': iconKey,
       'inviteCode': _generateInviteCode(),
       'ownerId': user.uid,
       'isPremium': isPremium,
@@ -550,15 +555,21 @@ class FirestoreFamilyRepository implements IFamilyRepository {
   }
 
   @override
-  Future<void> updateGroupName(String newName) async {
+  Future<void> updateGroupName(String newName, {String? iconKey}) async {
     final user = _currentUser;
-    if (user == null) return _fallback.updateGroupName(newName);
+    if (user == null) {
+      return _fallback.updateGroupName(newName, iconKey: iconKey);
+    }
 
     final trimmed = newName.trim();
     if (trimmed.isEmpty) return;
 
     final activeId = await _ensureActiveFamilyId(user);
-    await _familiesCol.doc(activeId).update({'name': trimmed});
+    final payload = <String, dynamic>{'name': trimmed};
+    if (iconKey != null && iconKey.isNotEmpty) {
+      payload['iconKey'] = iconKey;
+    }
+    await _familiesCol.doc(activeId).update(payload);
   }
 
   @override

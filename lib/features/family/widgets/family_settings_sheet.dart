@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/constants/payment_config.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../data/repositories/firestore_family_repository.dart';
 import '../../../data/repositories/firestore_payment_service.dart';
 
 enum _SettingsStep { menu, personalInfo, transactionHistory }
@@ -1105,10 +1106,34 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet>
                             );
                             await user.reauthenticateWithCredential(cred);
                           }
-                          await FirebaseFirestore.instance
-                              .collection('users')
-                              .doc(user.uid)
-                              .delete();
+
+                          final db = FirebaseFirestore.instance;
+                          final familyRepo = FirestoreFamilyRepository();
+                          final paymentService = FirestorePaymentService();
+
+                          // 1. Tự động rút khỏi tất cả nhóm gia đình (chuyển Chủ hộ nếu còn thành viên + thu hồi suất Premium)
+                          final myGroups = await db
+                              .collection('families')
+                              .where('memberIds', arrayContains: user.uid)
+                              .get();
+                          for (final famDoc in myGroups.docs) {
+                            await familyRepo.leaveGroup(groupId: famDoc.id);
+                          }
+
+                          // 2. Thu hồi mọi suất Premium còn lại mà tài khoản này từng cấp (nếu có)
+                          final userSnap =
+                              await db.collection('users').doc(user.uid).get();
+                          final sharedUids = List<String>.from(
+                            userSnap.data()?['sharedPremiumUids'] ?? const [],
+                          );
+                          for (final recUid in sharedUids) {
+                            await paymentService.revokePremiumSeat(
+                              recipientUid: recUid,
+                            );
+                          }
+
+                          // 3. Xóa hồ sơ Firestore và tài khoản FirebaseAuth
+                          await db.collection('users').doc(user.uid).delete();
                           await user.delete();
 
                           if (!ctx.mounted) return;
@@ -1361,9 +1386,18 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
 
-        // 1. Ô nhập Biệt danh của bạn (Your nickname)
+        // 1. Ô nhập Biệt danh của bạn (nhãn tách trên để không bị cắt chữ)
+        const Text(
+          'Biệt danh của bạn',
+          style: TextStyle(
+            fontSize: 13,
+            color: AppColors.textSecondary,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 6),
         TextField(
           controller: _nicknameController,
           style: const TextStyle(
@@ -1372,11 +1406,7 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet>
             color: AppColors.textPrimary,
           ),
           decoration: InputDecoration(
-            labelText: 'Biệt danh của bạn',
-            labelStyle: const TextStyle(
-              fontSize: 13,
-              color: AppColors.textSecondary,
-            ),
+            hintText: 'Nhập biệt danh hiển thị',
             prefixIcon: const Icon(
               Icons.edit_outlined,
               size: 20,

@@ -19,8 +19,7 @@ lib/
 │   ├── routes/
 │   │   └── app_routes.dart                      # Định tuyến cũ (tham chiếu)
 │   ├── services/
-│   │   ├── gemini_service.dart                  # Tích hợp Google Gemini 2.5 Flash & dynamic fallback
-│   │   └── audio_alarm_service.dart             # Dịch vụ chuông báo hẹn giờ nấu ăn
+│   │   └── gemini_service.dart                  # Tích hợp Google Gemini 2.5 Flash & dynamic fallback
 │   ├── theme/
 │   │   ├── app_colors.dart                      # Bảng màu giao diện Màn 07–10
 │   │   └── app_theme.dart                       # Cấu hình ThemeData Màn 07–10
@@ -70,34 +69,26 @@ lib/
 │   │       ├── ai_priority_banner.dart
 │   │       ├── filter_chips_bar.dart
 │   │       ├── featured_recipe_card.dart
-│   │       ├── meal_planner_promo_card.dart
 │   │       └── recipe_tile_card.dart
 │   │
 │   ├── recipe_detail/                           # Màn hình 08: Chi tiết công thức
 │   │   ├── views/recipe_detail_screen.dart
 │   │   ├── viewmodels/recipe_detail_viewmodel.dart
 │   │   └── widgets/
-│   │       ├── cooking_timer_modal.dart         # Đồng hồ hẹn giờ con lăn tuần hoàn & chuông báo
-│   │       ├── recipe_stats_row.dart            # Thông số tương tác & co giãn khẩu phần
+│   │       ├── recipe_stats_row.dart            # Thời gian nấu & co giãn khẩu phần ăn
 │   │       ├── ingredient_item_widget.dart
 │   │       └── cooking_step_widget.dart
 │   │
 │   ├── family/                                  # Màn hình 09: Quản lý gia đình (Cloud Firestore)
-│   │   ├── views/family_screen.dart             # Master-Detail, mã mời 6 ký tự, lời mời Gmail
+│   │   ├── views/family_screen.dart             # Danh sách nhóm, biểu tượng, khu vực lưu trữ, cấp suất Premium
 │   │   ├── viewmodels/family_viewmodel.dart
 │   │   └── widgets/
-│   │       ├── family_settings_sheet.dart       # Cài đặt cá nhân (FirebaseAuth), Premium & rời nhóm
-│   │       ├── family_group_card.dart
-│   │       ├── invite_method_card.dart
-│   │       ├── member_list_tile.dart
-│   │       └── upgrade_family_banner.dart
+│   │       └── family_settings_sheet.dart       # Thông tin cá nhân (OTP đổi email), lịch sử giao dịch & rời nhóm
 │   │
-│   └── premium/                                 # Màn hình 10: FoodSave Premium
+│   └── premium/                                 # Màn hình 10: FoodSave Premium (Cá nhân & Gia đình theo suất)
 │       ├── views/premium_screen.dart
 │       ├── viewmodels/premium_viewmodel.dart
 │       └── widgets/
-│           ├── plan_selector_widget.dart
-│           ├── feature_comparison_table.dart
 │           └── vietqr_payment_sheet.dart        # Thanh toán VietQR động (SePay + TPBank) realtime
 │
 └── shared/

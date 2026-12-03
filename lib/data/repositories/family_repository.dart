@@ -6,7 +6,10 @@ abstract class IFamilyRepository {
   Future<FamilyGroupModel> getFamilyGroup();
   Future<List<FamilyGroupModel>> getUserFamilyGroups();
   Future<FamilyGroupModel> joinGroupByCode(String inviteCode);
-  Future<FamilyGroupModel> createGroup(String name);
+  Future<FamilyGroupModel> createGroup(
+    String name, {
+    String iconKey = FamilyGroupIcons.defaultKey,
+  });
   Future<void> selectActiveGroup(String groupId);
   Future<bool> removeMember(String memberId);
   Future<bool> deleteGroup();
@@ -19,7 +22,7 @@ abstract class IFamilyRepository {
   Future<void> acceptInvitation(String invitationId);
   Future<void> declineInvitation(String invitationId);
   Future<void> cancelInvitation(String invitationId);
-  Future<void> updateGroupName(String newName);
+  Future<void> updateGroupName(String newName, {String? iconKey});
   Future<void> updateCurrentUserName(String newName);
   Future<void> updateCurrentUserAvatarColor(Color newColor);
   Future<void> upgradeToPremium();
@@ -91,9 +94,12 @@ class FamilyRepository implements IFamilyRepository {
   }
 
   @override
-  Future<FamilyGroupModel> createGroup(String name) async {
+  Future<FamilyGroupModel> createGroup(
+    String name, {
+    String iconKey = FamilyGroupIcons.defaultKey,
+  }) async {
     await Future.delayed(const Duration(milliseconds: 100));
-    _familyGroup = _familyGroup.copyWith(name: name.trim());
+    _familyGroup = _familyGroup.copyWith(name: name.trim(), iconKey: iconKey);
     return _familyGroup;
   }
 
@@ -149,9 +155,9 @@ class FamilyRepository implements IFamilyRepository {
   }
 
   @override
-  Future<void> updateGroupName(String newName) async {
+  Future<void> updateGroupName(String newName, {String? iconKey}) async {
     await Future.delayed(const Duration(milliseconds: 100));
-    _familyGroup = _familyGroup.copyWith(name: newName);
+    _familyGroup = _familyGroup.copyWith(name: newName, iconKey: iconKey);
   }
 
   @override

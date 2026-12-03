@@ -90,9 +90,15 @@ class FamilyViewModel extends ChangeNotifier {
     }
   }
 
-  Future<String?> createGroup(String name) async {
+  Future<String?> createGroup(
+    String name, {
+    String iconKey = FamilyGroupIcons.defaultKey,
+  }) async {
     try {
-      final created = await _familyRepository.createGroup(name);
+      final created = await _familyRepository.createGroup(
+        name,
+        iconKey: iconKey,
+      );
       await loadFamilyGroup();
       _statusMessage = 'Đã tạo nhóm "${created.name}" thành công!';
       notifyListeners();
@@ -298,11 +304,11 @@ class FamilyViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> updateGroupName(String newName) async {
+  Future<void> updateGroupName(String newName, {String? iconKey}) async {
     try {
-      await _familyRepository.updateGroupName(newName);
+      await _familyRepository.updateGroupName(newName, iconKey: iconKey);
       await loadFamilyGroup();
-      _statusMessage = 'Đã đổi tên nhóm thành "$newName"';
+      _statusMessage = 'Đã cập nhật nhóm "$newName"';
       notifyListeners();
     } catch (e) {
       _errorMessage = _cleanError(e);

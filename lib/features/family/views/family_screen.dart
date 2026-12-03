@@ -9,6 +9,7 @@ import '../../../core/router/routes.dart';
 import '../../../data/models/family_member_model.dart';
 import '../../../features/auth/data/auth_service.dart';
 import '../../../shared/data/food_repository.dart';
+import '../../../shared/models/food_item.dart';
 import '../../../shared/widgets/app_leaf_logo.dart';
 import '../viewmodels/family_viewmodel.dart';
 import '../widgets/family_settings_sheet.dart';
@@ -51,19 +52,32 @@ class _FamilyScreenState extends State<FamilyScreen> {
     super.dispose();
   }
 
-  // 1. Mở BottomSheet Cài đặt (Thông tin cá nhân, Đăng ký Food Save Premium, Rời nhóm)
+  // 1. Mở BottomSheet Cài đặt (Thông tin cá nhân, Đăng ký Food Save Premium, Lịch sử giao dịch, Rời nhóm)
   void _showSettingsSheet(FamilyGroupModel familyGroup) {
-    final currentMember = familyGroup.members.isNotEmpty
-        ? familyGroup.members.firstWhere(
-            (m) => m.isCurrentUser || m.isOwner,
-            orElse: () => familyGroup.members.first,
-          )
-        : null;
+    FamilyMemberModel? currentMember;
+    if (familyGroup.members.isNotEmpty) {
+      currentMember = familyGroup.members.firstWhere(
+        (m) => m.isCurrentUser,
+        orElse: () => familyGroup.members.firstWhere(
+          (m) => m.isOwner,
+          orElse: () => familyGroup.members.first,
+        ),
+      );
+    }
 
     String? authEmail;
+    String? authDisplayName;
     try {
-      authEmail = context.read<AuthService>().user?.email;
+      final authUser = context.read<AuthService>().user;
+      authEmail = authUser?.email;
+      authDisplayName = authUser?.displayName?.trim();
     } catch (_) {}
+
+    final resolvedName = (currentMember != null && currentMember.isCurrentUser)
+        ? currentMember.name
+        : ((authDisplayName != null && authDisplayName.isNotEmpty)
+            ? authDisplayName
+            : (currentMember?.name ?? 'Thành viên'));
 
     showModalBottomSheet(
       context: context,
@@ -73,7 +87,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
       ),
       builder: (ctx) => FamilySettingsSheet(
         currentGroupName: familyGroup.name,
-        currentUserName: currentMember?.name ?? 'Thành viên',
+        currentUserName: resolvedName,
         currentUserEmail: authEmail ?? currentMember?.email,
         isPremium: _viewModel.userIsPremium,
         onUpdateUserName: (newName) {
@@ -338,181 +352,377 @@ class _FamilyScreenState extends State<FamilyScreen> {
     );
   }
 
-  // Hộp thoại Tạo nhóm gia đình mới (Dành cho tài khoản Premium)
+  // Thanh chọn biểu tượng tròn cuộn ngang kiểu NoWaste (dùng cho Tạo nhóm & Chỉnh sửa nhóm)
+  Widget _buildGroupIconPicker({
+    required String selectedKey,
+    required ValueChanged<String> onSelect,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'CHỌN BIỂU TƯỢNG',
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.bold,
+            color: AppColors.textSecondary,
+            letterSpacing: 0.7,
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 62,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: FamilyGroupIcons.options.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (_, idx) {
+              final opt = FamilyGroupIcons.options[idx];
+              final isSelected = opt.key == selectedKey;
+              return Tooltip(
+                message: opt.label,
+                child: InkWell(
+                  onTap: () => onSelect(opt.key),
+                  borderRadius: BorderRadius.circular(32),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? AppColors.primaryLight
+                          : AppColors.surfaceVariant,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: isSelected
+                            ? AppColors.primary
+                            : AppColors.borderLight,
+                        width: isSelected ? 2 : 1,
+                      ),
+                    ),
+                    child: Icon(
+                      opt.icon,
+                      size: 25,
+                      color: isSelected
+                          ? AppColors.primary
+                          : AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  // BottomSheet Tạo nhóm gia đình mới (Chọn biểu tượng + Đặt tên — Dành cho tài khoản Premium)
   void _showCreateGroupDialog() {
     final nameCtrl = TextEditingController();
+    String selectedIconKey = FamilyGroupIcons.defaultKey;
     String? errorMsg;
     bool isSaving = false;
 
-    showDialog(
+    showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(Icons.add_home_rounded, color: AppColors.primary, size: 20),
-              ),
-              const SizedBox(width: 10),
-              const Text('Tạo nhóm gia đình mới', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
-            ],
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 12,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Đặt tên cho không gian tủ lạnh mới (ví dụ: Bếp nhà ngoại, Phòng trọ...):',
-                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: nameCtrl,
-                autofocus: true,
-                enabled: !isSaving,
-                textCapitalization: TextCapitalization.words,
-                decoration: InputDecoration(
-                  labelText: 'Tên nhóm mới',
-                  hintText: 'Ví dụ: Bếp nhà ngoại',
-                  errorText: errorMsg,
-                  border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
                 ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: isSaving ? null : () => Navigator.pop(ctx),
-              child: const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
-            ),
-            ElevatedButton(
-              onPressed: isSaving
-                  ? null
-                  : () async {
-                      final name = nameCtrl.text.trim();
-                      if (name.isEmpty) {
-                        setDialogState(() => errorMsg = 'Vui lòng nhập tên nhóm');
-                        return;
-                      }
-                      setDialogState(() {
-                        isSaving = true;
-                        errorMsg = null;
-                      });
-                      final err = await _viewModel.createGroup(name);
-                      if (!ctx.mounted) return;
-                      if (err != null) {
-                        setDialogState(() {
-                          isSaving = false;
-                          errorMsg = err;
-                        });
-                      } else {
-                        Navigator.pop(ctx);
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Đã tạo nhóm "$name" thành công!'),
-                              behavior: SnackBarBehavior.floating,
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(9),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryLight,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        FamilyGroupIcons.resolve(selectedIconKey),
+                        color: AppColors.primary,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        'Tạo nhóm gia đình mới',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: isSaving ? null : () => Navigator.pop(ctx),
+                      icon: const Icon(Icons.close_rounded, color: AppColors.textMuted),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                _buildGroupIconPicker(
+                  selectedKey: selectedIconKey,
+                  onSelect: (key) => setSheetState(() => selectedIconKey = key),
+                ),
+                const SizedBox(height: 18),
+                const Text(
+                  'TÊN NHÓM',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textSecondary,
+                    letterSpacing: 0.7,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: nameCtrl,
+                  autofocus: true,
+                  enabled: !isSaving,
+                  textCapitalization: TextCapitalization.words,
+                  onChanged: (_) {
+                    if (errorMsg != null) {
+                      setSheetState(() => errorMsg = null);
+                    }
+                  },
+                  decoration: InputDecoration(
+                    hintText: 'Ví dụ: Bếp nhà ngoại, Phòng trọ...',
+                    errorText: errorMsg,
+                    border: const OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(14)),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: isSaving
+                        ? null
+                        : () async {
+                            final name = nameCtrl.text.trim();
+                            if (name.isEmpty) {
+                              setSheetState(
+                                  () => errorMsg = 'Vui lòng nhập tên nhóm');
+                              return;
+                            }
+                            setSheetState(() {
+                              isSaving = true;
+                              errorMsg = null;
+                            });
+                            final err = await _viewModel.createGroup(
+                              name,
+                              iconKey: selectedIconKey,
+                            );
+                            if (!ctx.mounted) return;
+                            if (err != null) {
+                              setSheetState(() {
+                                isSaving = false;
+                                errorMsg = err;
+                              });
+                            } else {
+                              Navigator.pop(ctx);
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Đã tạo nhóm "$name" thành công!'),
+                                    behavior: SnackBarBehavior.floating,
+                                  ),
+                                );
+                              }
+                            }
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: isSaving
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: Colors.white,
                             ),
-                          );
-                        }
-                      }
-                    },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              child: isSaving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Text('Tạo nhóm'),
+                          )
+                        : const Text(
+                            'Tạo nhóm',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  // Mở hộp thoại Đổi tên nhóm trực tiếp từ Màn hình 9 (Hoặc từ Settings)
+  // BottomSheet Chỉnh sửa nhóm (Chọn biểu tượng + Đổi tên nhóm — Chuẩn kiểu NoWaste)
   void _showRenameDialog(FamilyGroupModel familyGroup) {
     final controller = TextEditingController(text: familyGroup.name);
     controller.selection = TextSelection.fromPosition(
       TextPosition(offset: controller.text.length),
     );
+    String selectedIconKey = familyGroup.iconKey;
 
     const suggestions = [
       'Nhà mình',
       'Gia đình nhỏ',
-      'Tổ ấm thân yêu',
-      'Bếp ấm',
-      'Căn bếp vui vẻ',
+      'Bếp nhà ngoại',
+      'Phòng trọ',
+      'Văn phòng',
     ];
 
-    showDialog(
+    showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(Icons.edit_outlined, color: AppColors.primary, size: 20),
-              ),
-              const SizedBox(width: 10),
-              const Text(
-                'Đổi tên nhóm',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
-              ),
-            ],
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 12,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
           ),
-          content: SingleChildScrollView(
+          child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(9),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryLight,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        FamilyGroupIcons.resolve(selectedIconKey),
+                        color: AppColors.primary,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        'Chỉnh sửa nhóm',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 18,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: const Icon(Icons.close_rounded, color: AppColors.textMuted),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+
+                // 1. Chọn biểu tượng nhóm (scroll ngang giống ảnh tham khảo)
+                _buildGroupIconPicker(
+                  selectedKey: selectedIconKey,
+                  onSelect: (key) => setSheetState(() => selectedIconKey = key),
+                ),
+                const SizedBox(height: 18),
+
+                // 2. Tên nhóm
+                const Text(
+                  'TÊN NHÓM',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textSecondary,
+                    letterSpacing: 0.7,
+                  ),
+                ),
+                const SizedBox(height: 8),
                 TextField(
                   controller: controller,
-                  autofocus: true,
                   keyboardType: TextInputType.text,
                   textCapitalization: TextCapitalization.words,
                   enableSuggestions: true,
                   autocorrect: false,
                   decoration: InputDecoration(
-                    labelText: 'Tên nhóm gia đình',
-                    hintText: 'Nhập tên mới (ví dụ: Nhà mình)',
+                    hintText: 'Nhập tên nhóm (ví dụ: Nhà mình)',
                     suffixIcon: controller.text.isNotEmpty
                         ? IconButton(
                             icon: const Icon(Icons.clear_rounded, size: 18),
                             onPressed: () {
                               controller.clear();
-                              setDialogState(() {});
+                              setSheetState(() {});
                             },
                           )
                         : null,
                     border: const OutlineInputBorder(
-                      borderRadius: BorderRadius.all(Radius.circular(12)),
+                      borderRadius: BorderRadius.all(Radius.circular(14)),
                     ),
                   ),
-                  onChanged: (_) => setDialogState(() {}),
+                  onChanged: (_) => setSheetState(() {}),
                 ),
                 const SizedBox(height: 12),
                 const Text(
                   'Gợi ý tên nhanh:',
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Wrap(
@@ -526,56 +736,81 @@ class _FamilyScreenState extends State<FamilyScreen> {
                         controller.selection = TextSelection.fromPosition(
                           TextPosition(offset: controller.text.length),
                         );
-                        setDialogState(() {});
+                        setSheetState(() {});
                       },
                       borderRadius: BorderRadius.circular(12),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
                         decoration: BoxDecoration(
-                          color: isCurrent ? AppColors.primaryLight : AppColors.surfaceVariant,
+                          color: isCurrent
+                              ? AppColors.primaryLight
+                              : AppColors.surfaceVariant,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: isCurrent ? AppColors.primary : AppColors.borderLight,
+                            color: isCurrent
+                                ? AppColors.primary
+                                : AppColors.borderLight,
                           ),
                         ),
                         child: Text(
                           sug,
                           style: TextStyle(
                             fontSize: 12,
-                            fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
-                            color: isCurrent ? AppColors.primary : AppColors.textPrimary,
+                            fontWeight:
+                                isCurrent ? FontWeight.bold : FontWeight.normal,
+                            color: isCurrent
+                                ? AppColors.primary
+                                : AppColors.textPrimary,
                           ),
                         ),
                       ),
                     );
                   }).toList(),
                 ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      final newName = controller.text.trim();
+                      if (newName.isNotEmpty) {
+                        _viewModel.updateGroupName(
+                          newName,
+                          iconKey: selectedIconKey,
+                        );
+                        Navigator.pop(ctx);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Đã cập nhật nhóm "$newName" thành công!'),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      }
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Text(
+                      'Lưu thay đổi',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Hủy'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                final newName = controller.text.trim();
-                if (newName.isNotEmpty) {
-                  _viewModel.updateGroupName(newName);
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Đã đổi tên nhóm thành "$newName"')),
-                  );
-                }
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Lưu'),
-            ),
-          ],
         ),
       ),
     );
@@ -2030,8 +2265,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                                 color: AppColors.primaryContainer,
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(
-                                Icons.cottage_rounded,
+                              child: Icon(
+                                group.iconData,
                                 color: AppColors.primary,
                                 size: 22,
                               ),
@@ -2245,8 +2480,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                     color: AppColors.primaryContainer,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
-                    Icons.cottage_rounded,
+                  child: Icon(
+                    familyGroup.iconData,
                     color: AppColors.primary,
                     size: 28,
                   ),
@@ -2762,8 +2997,400 @@ class _FamilyScreenState extends State<FamilyScreen> {
               );
             }),
           ],
+
+          // 6. KHU VỰC LƯU TRỮ • 3 (Ngăn đông, Ngăn mát, Tủ bếp — đồng bộ trực tiếp từ FoodRepository)
+          const SizedBox(height: 22),
+          _buildInventoryListsSection(),
+          const SizedBox(height: 24),
         ],
       ),
+      ),
+    );
+  }
+
+  Widget _buildInventoryListsSection() {
+    List<FoodItem> allItems = const [];
+    try {
+      allItems = context.watch<FoodRepository>().items;
+    } catch (_) {}
+
+    const zones = [
+      (
+        location: StorageLocation.freezer,
+        icon: Icons.ac_unit_rounded,
+        iconBg: Color(0xFFE3F2FD),
+        iconColor: Color(0xFF0284C7),
+      ),
+      (
+        location: StorageLocation.fridge,
+        icon: Icons.kitchen_rounded,
+        iconBg: AppColors.primaryLight,
+        iconColor: AppColors.primary,
+      ),
+      (
+        location: StorageLocation.pantry,
+        icon: Icons.shelves,
+        iconBg: Color(0xFFFEF3C7),
+        iconColor: Color(0xFFD97706),
+      ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              'KHU VỰC LƯU TRỮ • ${zones.length}',
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textSecondary,
+                letterSpacing: 0.8,
+              ),
+            ),
+            const Spacer(),
+            InkWell(
+              onTap: () => context.push(Routes.addFood),
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryLight,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppColors.primaryContainer),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.add, size: 15, color: AppColors.primary),
+                    SizedBox(width: 4),
+                    Text(
+                      'Thêm món',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        ...zones.map((z) {
+          final zoneItems =
+              allItems.where((item) => item.location == z.location).toList();
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: InkWell(
+              onTap: () => _showStorageZoneItemsSheet(
+                location: z.location,
+                icon: z.icon,
+                iconBg: z.iconBg,
+                iconColor: z.iconColor,
+                items: zoneItems,
+              ),
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.borderLight),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: z.iconBg,
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: Icon(z.icon, color: z.iconColor, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        z.location.label,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${zoneItems.length} món',
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 20,
+                      color: AppColors.textMuted,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  void _showStorageZoneItemsSheet({
+    required StorageLocation location,
+    required IconData icon,
+    required Color iconBg,
+    required Color iconColor,
+    required List<FoodItem> items,
+  }) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      color: iconBg,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(icon, color: iconColor, size: 20),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          location.label,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          '${items.length} thực phẩm đang bảo quản',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: const Icon(Icons.close_rounded, color: AppColors.textMuted),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              if (items.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceVariant,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    children: [
+                      Icon(icon, size: 32, color: AppColors.textMuted),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Chưa có thực phẩm nào trong ${location.label.toLowerCase()}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.of(ctx).size.height * 0.45,
+                  ),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: items.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (_, i) {
+                      final item = items[i];
+                      final (badgeBg, badgeFg) = switch (item.status) {
+                        ExpiryStatus.expired => (
+                            AppColors.danger.withValues(alpha: 0.12),
+                            AppColors.danger,
+                          ),
+                        ExpiryStatus.expiringSoon => (
+                            const Color(0xFFFEF3C7),
+                            const Color(0xFFD97706),
+                          ),
+                        ExpiryStatus.fresh => (
+                            AppColors.primaryLight,
+                            AppColors.primary,
+                          ),
+                      };
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceVariant,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.borderLight),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                item.category.icon,
+                                size: 18,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.name,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${item.quantityLabel} • ${item.category.label}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: badgeBg,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                item.daysLeftLabel,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: badgeFg,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        context.go(Routes.fridge);
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        side: const BorderSide(color: AppColors.primaryContainer),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      child: const Text(
+                        'Mở Tủ lạnh',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        context.push(Routes.addFood);
+                      },
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text(
+                        'Thêm món',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
