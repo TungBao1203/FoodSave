@@ -182,6 +182,25 @@ class FamilyViewModel extends ChangeNotifier {
     return leftCount;
   }
 
+  /// Chủ hộ nhường vị trí Chủ hộ cho thành viên khác nhưng vẫn ở lại trong nhóm.
+  Future<String?> transferOwnership(String newOwnerUid) async {
+    try {
+      final ok = await _familyRepository.transferOwnership(newOwnerUid);
+      if (ok) {
+        await loadFamilyGroup();
+        _statusMessage = 'Đã chuyển quyền Chủ hộ thành công!';
+        notifyListeners();
+        return null;
+      }
+      return 'Không thể chuyển quyền Chủ hộ lúc này.';
+    } catch (e) {
+      final msg = _cleanError(e);
+      _errorMessage = msg;
+      notifyListeners();
+      return msg;
+    }
+  }
+
   /// Chủ gói Premium Gia đình cấp 1 suất cho [recipientUid].
   Future<String?> grantPremiumSeat(String recipientUid) async {
     final famId = _familyGroup?.id;

@@ -83,7 +83,7 @@ lib/
 │   │   ├── views/family_screen.dart             # Danh sách nhóm, biểu tượng, khu vực lưu trữ, cấp suất Premium
 │   │   ├── viewmodels/family_viewmodel.dart
 │   │   └── widgets/
-│   │       └── family_settings_sheet.dart       # Thông tin cá nhân (OTP đổi email), lịch sử giao dịch & rời nhóm
+│   │       └── family_settings_sheet.dart       # Thông tin cá nhân (OTP đổi email), lịch sử giao dịch & đăng xuất
 │   │
 │   └── premium/                                 # Màn hình 10: FoodSave Premium (Cá nhân & Gia đình theo suất)
 │       ├── views/premium_screen.dart

@@ -17,9 +17,9 @@ enum _SettingsStep { menu, personalInfo, transactionHistory }
 ///   1. Thông tin cá nhân
 ///   2. Đăng ký Food Save Premium
 ///   3. Lịch sử giao dịch
-///   4. Rời nhóm
+///   4. Đăng xuất
 /// - Bước 2: Tương tác trực tiếp và đồng bộ thời gian thực:
-///   + Thông tin cá nhân: Đúng cấu trúc NoWaste (Biệt danh, Lưu, Email hiện tại, Đổi email, Đổi mật khẩu, Xóa tài khoản)
+///   + Thông tin cá nhân: Biệt danh, Lưu, Email hiện tại, Đổi email OTP, Đổi mật khẩu, Xóa tài khoản
 ///   + Đồng bộ dữ liệu ra màn hình chính ngay lập tức
 class FamilySettingsSheet extends StatefulWidget {
   final String currentGroupName;
@@ -28,7 +28,7 @@ class FamilySettingsSheet extends StatefulWidget {
   final bool isPremium;
   final ValueChanged<String> onUpdateUserName;
   final VoidCallback onNavigateToPremium;
-  final VoidCallback onLeaveGroup;
+  final VoidCallback onSignOut;
 
   const FamilySettingsSheet({
     super.key,
@@ -38,7 +38,7 @@ class FamilySettingsSheet extends StatefulWidget {
     this.isPremium = false,
     required this.onUpdateUserName,
     required this.onNavigateToPremium,
-    required this.onLeaveGroup,
+    required this.onSignOut,
   });
 
   @override
@@ -1329,15 +1329,16 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet>
         ),
         const Divider(height: 1),
 
-        // Mục 4: Rời nhóm (Chọn nhóm muốn rời)
+        // Mục 4: Đăng xuất tài khoản
         _buildMenuTile(
           icon: Icons.logout_rounded,
-          iconBgColor: AppColors.surfaceVariant,
-          iconColor: AppColors.textSecondary,
-          title: 'Rời nhóm',
+          iconBgColor: AppColors.danger.withValues(alpha: 0.1),
+          iconColor: AppColors.danger,
+          title: 'Đăng xuất',
+          titleColor: AppColors.danger,
           onTap: () {
             Navigator.pop(context); // đóng sheet
-            widget.onLeaveGroup(); // mở hộp thoại chọn nhóm để rời
+            widget.onSignOut(); // xác nhận đăng xuất
           },
         ),
       ],

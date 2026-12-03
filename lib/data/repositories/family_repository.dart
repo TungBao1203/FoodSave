@@ -14,6 +14,7 @@ abstract class IFamilyRepository {
   Future<bool> removeMember(String memberId);
   Future<bool> deleteGroup();
   Future<bool> leaveGroup({String? groupId, String? newOwnerUid});
+  Future<bool> transferOwnership(String newOwnerUid);
   Future<String> generateInviteLink(String method);
   Future<bool> inviteByPhone(String phone);
   Future<bool> inviteByEmail(String email);
@@ -151,6 +152,25 @@ class FamilyRepository implements IFamilyRepository {
     final updatedMembers =
         _familyGroup.members.where((m) => !m.isCurrentUser).toList();
     _familyGroup = _familyGroup.copyWith(members: updatedMembers);
+    return true;
+  }
+
+  @override
+  Future<bool> transferOwnership(String newOwnerUid) async {
+    await Future.delayed(const Duration(milliseconds: 100));
+    final updatedMembers = _familyGroup.members.map((m) {
+      if (m.id == newOwnerUid) {
+        return m.copyWith(isOwner: true, role: 'Chủ hộ');
+      }
+      if (m.isOwner) {
+        return m.copyWith(isOwner: false, role: 'Thành viên');
+      }
+      return m;
+    }).toList();
+    _familyGroup = _familyGroup.copyWith(
+      ownerId: newOwnerUid,
+      members: updatedMembers,
+    );
     return true;
   }
 

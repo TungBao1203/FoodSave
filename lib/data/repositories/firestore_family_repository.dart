@@ -555,6 +555,49 @@ class FirestoreFamilyRepository implements IFamilyRepository {
   }
 
   @override
+  Future<bool> transferOwnership(String newOwnerUid) async {
+    final user = _currentUser;
+    if (user == null) return _fallback.transferOwnership(newOwnerUid);
+
+    if (newOwnerUid.isEmpty || newOwnerUid == user.uid) {
+      throw Exception('Vui lòng chọn một thành viên khác để chuyển quyền Chủ hộ.');
+    }
+
+    final activeId = await _ensureActiveFamilyId(user);
+    final familyRef = _familiesCol.doc(activeId);
+    final famSnap = await familyRef.get();
+    if (!famSnap.exists) {
+      throw Exception('Không tìm thấy nhóm gia đình hiện tại.');
+    }
+
+    final data = famSnap.data() ?? {};
+    final ownerId = (data['ownerId'] as String?) ?? '';
+    if (ownerId != user.uid) {
+      throw Exception('Chỉ Chủ hộ hiện tại mới có quyền chuyển nhượng vị trí Chủ hộ.');
+    }
+
+    final memberIds = List<String>.from(data['memberIds'] ?? []);
+    if (!memberIds.contains(newOwnerUid)) {
+      throw Exception('Thành viên được chọn không còn trong nhóm này.');
+    }
+
+    final batch = _db.batch();
+    batch.update(familyRef, {'ownerId': newOwnerUid});
+    batch.set(
+      familyRef.collection('members').doc(user.uid),
+      {'isOwner': false, 'role': 'Thành viên'},
+      SetOptions(merge: true),
+    );
+    batch.set(
+      familyRef.collection('members').doc(newOwnerUid),
+      {'isOwner': true, 'role': 'Chủ hộ'},
+      SetOptions(merge: true),
+    );
+    await batch.commit();
+    return true;
+  }
+
+  @override
   Future<void> updateGroupName(String newName, {String? iconKey}) async {
     final user = _currentUser;
     if (user == null) {
