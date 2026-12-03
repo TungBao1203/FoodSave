@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -20,6 +22,8 @@ class FamilyScreen extends StatefulWidget {
 
 class _FamilyScreenState extends State<FamilyScreen> {
   late final FamilyViewModel _viewModel;
+  StreamSubscription<User?>? _authSub;
+  String? _lastAuthUid;
   bool _isDetailView = false;
   bool _isCodeVisible = true;
 
@@ -27,11 +31,22 @@ class _FamilyScreenState extends State<FamilyScreen> {
   void initState() {
     super.initState();
     _viewModel = FamilyViewModel();
+    try {
+      _lastAuthUid = FirebaseAuth.instance.currentUser?.uid;
+      _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
+        final nextUid = user?.uid;
+        if (nextUid != _lastAuthUid && mounted) {
+          _lastAuthUid = nextUid;
+          _viewModel.loadFamilyGroup();
+        }
+      });
+    } catch (_) {}
     _viewModel.loadFamilyGroup();
   }
 
   @override
   void dispose() {
+    _authSub?.cancel();
     _viewModel.dispose();
     super.dispose();
   }
@@ -60,7 +75,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
         currentGroupName: familyGroup.name,
         currentUserName: currentMember?.name ?? 'Thành viên',
         currentUserEmail: authEmail ?? currentMember?.email,
-        isPremium: familyGroup.isPremium,
+        isPremium: _viewModel.userIsPremium,
         onUpdateUserName: (newName) {
           _viewModel.updateCurrentUserName(newName);
         },
@@ -70,26 +85,30 @@ class _FamilyScreenState extends State<FamilyScreen> {
     );
   }
 
-  // Hộp thoại Chọn nhóm muốn rời (Dùng danh sách nhóm thật trên Cloud Firestore)
+  // Hộp thoại Chọn nhiều nhóm muốn rời cùng lúc (Checkbox — từ Cài đặt)
   void _showSelectGroupToLeaveDialog(FamilyGroupModel familyGroup) {
     final realGroups = _viewModel.userGroups.isNotEmpty
         ? _viewModel.userGroups
         : [familyGroup];
 
-    String selectedGroupId = familyGroup.id;
-    if (!realGroups.any((g) => g.id == selectedGroupId)) {
-      selectedGroupId = realGroups.first.id;
-    }
+    final selectedGroupIds = <String>{
+      if (realGroups.any((g) => g.id == familyGroup.id))
+        familyGroup.id
+      else
+        realGroups.first.id,
+    };
 
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          final selectedGroup =
-              realGroups.firstWhere((g) => g.id == selectedGroupId);
-          final groupName = selectedGroup.name;
-          final isOwnerOfGroup = selectedGroup.members.any(
-            (m) => m.isCurrentUser && m.isOwner,
+          final selectedCount = selectedGroupIds.length;
+          final allSelected = selectedCount == realGroups.length;
+          final hasSelectedOwnerGroup = realGroups.any(
+            (g) =>
+                selectedGroupIds.contains(g.id) &&
+                g.members.length > 1 &&
+                g.members.any((m) => m.isCurrentUser && m.isOwner),
           );
 
           return AlertDialog(
@@ -105,10 +124,39 @@ class _FamilyScreenState extends State<FamilyScreen> {
                   child: const Icon(Icons.logout_rounded, color: AppColors.danger, size: 20),
                 ),
                 const SizedBox(width: 10),
-                const Text(
-                  'Chọn nhóm muốn rời',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+                const Expanded(
+                  child: Text(
+                    'Chọn nhóm muốn rời',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+                  ),
                 ),
+                if (realGroups.length > 1)
+                  TextButton(
+                    onPressed: () {
+                      setDialogState(() {
+                        if (allSelected) {
+                          selectedGroupIds.clear();
+                        } else {
+                          selectedGroupIds
+                            ..clear()
+                            ..addAll(realGroups.map((g) => g.id));
+                        }
+                      });
+                    },
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: Text(
+                      allSelected ? 'Bỏ chọn' : 'Chọn tất cả',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
               ],
             ),
             content: SingleChildScrollView(
@@ -117,17 +165,21 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Chọn nhóm gia đình mà bạn muốn rời khỏi tủ lạnh dùng chung:',
+                    'Tick chọn một hoặc nhiều nhóm gia đình mà bạn muốn rời khỏi:',
                     style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
                   ),
                   const SizedBox(height: 14),
                   ...realGroups.map((g) {
-                    final isSelected = g.id == selectedGroupId;
+                    final isSelected = selectedGroupIds.contains(g.id);
                     final gIsOwner = g.members.any((m) => m.isCurrentUser && m.isOwner);
                     return InkWell(
                       onTap: () {
                         setDialogState(() {
-                          selectedGroupId = g.id;
+                          if (isSelected) {
+                            selectedGroupIds.remove(g.id);
+                          } else {
+                            selectedGroupIds.add(g.id);
+                          }
                         });
                       },
                       borderRadius: BorderRadius.circular(12),
@@ -150,12 +202,12 @@ class _FamilyScreenState extends State<FamilyScreen> {
                           children: [
                             Icon(
                               isSelected
-                                  ? Icons.radio_button_checked_rounded
-                                  : Icons.radio_button_off_rounded,
+                                  ? Icons.check_box_rounded
+                                  : Icons.check_box_outline_blank_rounded,
                               color: isSelected
                                   ? AppColors.primary
                                   : AppColors.textMuted,
-                              size: 20,
+                              size: 21,
                             ),
                             const SizedBox(width: 10),
                             Expanded(
@@ -224,9 +276,14 @@ class _FamilyScreenState extends State<FamilyScreen> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            isOwnerOfGroup
-                                ? 'Bạn là Chủ hộ nhóm "$groupName". Rời nhóm chỉ rút tài khoản bạn ra khỏi nhóm và chuyển quyền Chủ hộ cho thành viên còn lại (nhóm không bị xóa).'
-                                : 'Bạn sẽ không còn truy cập tủ lạnh dùng chung của nhóm "$groupName" sau khi rời.',
+                            [
+                              if (hasSelectedOwnerGroup)
+                                '• Với nhóm bạn làm Chủ hộ còn thành viên khác, quyền Chủ hộ sẽ tự chuyển cho thành viên vào sớm nhất.',
+                              if (allSelected && selectedCount > 0)
+                                '• Nếu rời hết tất cả nhóm, hệ thống sẽ tự tạo lại nhóm mặc định "Nhà mình" để bạn tiếp tục dùng tủ lạnh.',
+                              if (!hasSelectedOwnerGroup && !allSelected)
+                                'Các suất Premium Gia đình gắn với nhóm đã rời (nếu có) sẽ tự động được thu hồi.',
+                            ].join('\n'),
                             style: const TextStyle(fontSize: 11.5, color: Color(0xFF92400E), height: 1.35),
                           ),
                         ),
@@ -242,31 +299,37 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 child: const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
               ),
               ElevatedButton(
-                onPressed: () async {
-                  Navigator.pop(ctx);
-                  final ok = await _viewModel.leaveGroup(groupId: selectedGroupId);
-                  if (ok) {
-                    setState(() => _isDetailView = false);
-                  }
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          ok
-                              ? 'Bạn đã rời khỏi nhóm "$groupName" thành công!'
-                              : (_viewModel.errorMessage ?? 'Không thể rời nhóm lúc này.'),
-                        ),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                  }
-                },
+                onPressed: selectedCount == 0
+                    ? null
+                    : () async {
+                        final idsToLeave = selectedGroupIds.toList();
+                        Navigator.pop(ctx);
+                        final leftCount =
+                            await _viewModel.leaveMultipleGroups(idsToLeave);
+                        if (leftCount > 0) {
+                          setState(() => _isDetailView = false);
+                        }
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                leftCount > 0
+                                    ? 'Bạn đã rời $leftCount nhóm gia đình thành công!'
+                                    : (_viewModel.errorMessage ?? 'Không thể rời nhóm lúc này.'),
+                              ),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
+                      },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.danger,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
-                child: const Text('Rời nhóm'),
+                child: Text(
+                  selectedCount <= 1 ? 'Rời nhóm' : 'Rời $selectedCount nhóm',
+                ),
               ),
             ],
           );
@@ -818,13 +881,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
     );
   }
 
-  // 2. Mở Pop-up Mời qua Gmail (Gửi lời mời pending, người nhận tự Chấp nhận / Từ chối)
+  // 2. Mở Pop-up Mời qua Gmail (Không giới hạn thành viên gia đình)
   void _showGmailInviteDialog(FamilyGroupModel familyGroup) {
-    if (familyGroup.isFull && !familyGroup.isPremium) {
-      _showUpgradeDialog();
-      return;
-    }
-
     final emailController = TextEditingController();
     String? errorMessage;
     bool isSending = false;
@@ -985,14 +1043,15 @@ class _FamilyScreenState extends State<FamilyScreen> {
     }
   }
 
-  // 4. Hộp thoại Nâng cấp Premium
+  // 4. Hộp thoại Nâng cấp Premium (dành cho Tạo nhiều nhóm gia đình)
   void _showUpgradeDialog() {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Đã đạt giới hạn thành viên'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Tính năng FoodSave Premium'),
         content: const Text(
-          'Gói miễn phí chỉ hỗ trợ tối đa 2 thành viên trong gia đình. Nâng cấp lên FoodSave Premium để chia sẻ không giới hạn!',
+          'Gói miễn phí hỗ trợ 1 nhóm gia đình mặc định. Nâng cấp lên FoodSave Premium để tạo thêm nhiều nhóm gia đình, dùng Đầu bếp AI không giới hạn hoặc chia sẻ suất cho người thân!',
         ),
         actions: [
           TextButton(
@@ -1004,11 +1063,429 @@ class _FamilyScreenState extends State<FamilyScreen> {
               Navigator.pop(ctx);
               _navigateToPremium();
             },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+            ),
             child: const Text('Nâng cấp ngay'),
           ),
         ],
       ),
     );
+  }
+
+  // BottomSheet 2 lựa chọn khi Chủ hộ bấm icon đỏ trong nhóm có >= 2 thành viên
+  void _showOwnerGroupActionsSheet(FamilyGroupModel familyGroup) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Quản lý nhóm "${familyGroup.name}"',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Bạn đang là Chủ hộ. Hãy chọn hành động bạn muốn thực hiện:',
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 16),
+              InkWell(
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _showTransferOwnerAndLeaveDialog(familyGroup);
+                },
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFFBEB),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFFDE68A)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF3C7),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.swap_horiz_rounded,
+                          color: Color(0xFFD97706),
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Rời nhóm & chuyển quyền Chủ hộ',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Chọn 1 thành viên làm Chủ hộ kế tiếp, tủ lạnh gia đình vẫn giữ nguyên.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              InkWell(
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _confirmDeleteGroup(familyGroup);
+                },
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.danger.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: AppColors.danger.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                          color: AppColors.danger.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.delete_forever_rounded,
+                          color: AppColors.danger,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Xóa nhóm vĩnh viễn',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.danger,
+                              ),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Giải tán nhóm và xóa toàn bộ liên kết thành viên (không thể hoàn tác).',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right_rounded, color: AppColors.danger),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Hộp thoại chọn thành viên kế nhiệm khi Chủ hộ rời nhóm
+  void _showTransferOwnerAndLeaveDialog(FamilyGroupModel familyGroup) {
+    final candidates =
+        familyGroup.members.where((m) => !m.isCurrentUser).toList();
+    if (candidates.isEmpty) {
+      _confirmDeleteGroup(familyGroup);
+      return;
+    }
+
+    candidates.sort((a, b) => a.joinedDate.compareTo(b.joinedDate));
+    String selectedSuccessorId = candidates.first.id;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text(
+            'Chọn Chủ hộ kế tiếp',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Chọn người sẽ tiếp quản quyền Chủ hộ nhóm "${familyGroup.name}" trước khi bạn rời đi:',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ...candidates.map((m) {
+                  final isSelected = m.id == selectedSuccessorId;
+                  return InkWell(
+                    onTap: () =>
+                        setDialogState(() => selectedSuccessorId = m.id),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? AppColors.primaryLight
+                            : AppColors.surfaceVariant,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected
+                              ? AppColors.primary
+                              : AppColors.borderLight,
+                          width: isSelected ? 1.5 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            isSelected
+                                ? Icons.radio_button_checked_rounded
+                                : Icons.radio_button_off_rounded,
+                            color: isSelected
+                                ? AppColors.primary
+                                : AppColors.textMuted,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          CircleAvatar(
+                            radius: 15,
+                            backgroundColor: m.avatarBgColor,
+                            child: Text(
+                              m.avatarLetter,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              m.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (m.hasOwnPremium)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFEF3C7),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Text(
+                                'Premium',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFFD97706),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final successor = candidates.firstWhere(
+                  (c) => c.id == selectedSuccessorId,
+                );
+                Navigator.pop(ctx);
+                final ok = await _viewModel.leaveGroup(
+                  groupId: familyGroup.id,
+                  newOwnerUid: successor.id,
+                );
+                if (ok) {
+                  setState(() => _isDetailView = false);
+                }
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        ok
+                            ? 'Đã chuyển quyền Chủ hộ cho ${successor.name} và rời nhóm!'
+                            : (_viewModel.errorMessage ?? 'Không thể rời nhóm lúc này.'),
+                      ),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              child: const Text('Chuyển quyền & Rời'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Xử lý Cấp / Thu hồi suất Premium Gia đình cho 1 thành viên
+  Future<void> _handleToggleMemberSeat(
+    FamilyMemberModel member,
+    bool currentlyGrantedByMe,
+  ) async {
+    if (currentlyGrantedByMe) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text('Thu hồi suất Premium?'),
+          content: Text(
+            '${member.name} sẽ quay về gói miễn phí (3 lượt AI/ngày), và bạn sẽ nhận lại 1 suất trống để cấp cho thành viên khác.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Hủy'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.danger,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Thu hồi suất'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+      final err = await _viewModel.revokePremiumSeat(member.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            err ?? 'Đã thu hồi suất Premium của ${member.name}.',
+          ),
+          backgroundColor: err != null ? AppColors.danger : null,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } else {
+      final err = await _viewModel.grantPremiumSeat(member.id);
+      if (!mounted) return;
+      if (err != null && err.contains('dùng hết')) {
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: const Text('Đã hết suất Premium'),
+            content: Text(err),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Đóng'),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _navigateToPremium();
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Nâng thêm suất'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            err ?? 'Đã cấp suất Premium cho ${member.name} thành công!',
+          ),
+          backgroundColor: err != null ? AppColors.danger : null,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   // 5. Xác nhận xóa thành viên
@@ -1213,11 +1690,21 @@ class _FamilyScreenState extends State<FamilyScreen> {
                       onPressed: () => _showRenameDialog(familyGroup),
                     ),
                   IconButton(
-                    icon: const Icon(Icons.delete_outline_rounded, size: 22, color: AppColors.danger),
-                    tooltip: isOwner ? 'Xóa nhóm' : 'Rời nhóm',
+                    icon: Icon(
+                      isOwner
+                          ? Icons.delete_outline_rounded
+                          : Icons.logout_rounded,
+                      size: 22,
+                      color: AppColors.danger,
+                    ),
+                    tooltip: isOwner ? 'Rời hoặc xóa nhóm' : 'Rời nhóm',
                     onPressed: () {
                       if (isOwner) {
-                        _confirmDeleteGroup(familyGroup);
+                        if (familyGroup.members.length >= 2) {
+                          _showOwnerGroupActionsSheet(familyGroup);
+                        } else {
+                          _confirmDeleteGroup(familyGroup);
+                        }
                       } else {
                         _confirmLeaveGroup(familyGroup);
                       }
@@ -1682,10 +2169,10 @@ class _FamilyScreenState extends State<FamilyScreen> {
             }),
             const SizedBox(height: 4),
 
-            // 4. Nút viền: Tạo nhóm mới (New location)
+            // 4. Nút viền: Tạo nhóm mới (Mở khóa khi tài khoản có Premium)
             InkWell(
               onTap: () {
-                if (familyGroup.isPremium) {
+                if (_viewModel.userIsPremium) {
                   _showCreateGroupDialog();
                 } else {
                   _showUpgradeDialog();
@@ -1707,7 +2194,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
-                      familyGroup.isPremium
+                      _viewModel.userIsPremium
                           ? Icons.add_home_outlined
                           : Icons.lock_outline_rounded,
                       color: AppColors.primary,
@@ -1715,7 +2202,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      familyGroup.isPremium
+                      _viewModel.userIsPremium
                           ? 'Tạo nhóm gia đình mới'
                           : 'Tạo nhóm mới • Premium',
                       style: const TextStyle(
@@ -1952,16 +2439,88 @@ class _FamilyScreenState extends State<FamilyScreen> {
           ),
           const SizedBox(height: 12),
 
-          // 4. Danh sách các thành viên (Thẻ từng người giống Ảnh 2)
+          // 3B. Thanh quản lý suất Premium Gia đình (chỉ hiện nếu tài khoản đang giữ Gói Gia đình)
+          if (_viewModel.subscription.isFamilyOwner) ...[
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              decoration: BoxDecoration(
+                color: AppColors.primaryLight,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.primaryContainer),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.workspace_premium_rounded,
+                    color: AppColors.primary,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Suất Premium Gia đình: ${_viewModel.subscription.usedSeats}/${_viewModel.subscription.seats} đã dùng',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          _viewModel.subscription.remainingShareSlots > 0
+                              ? 'Còn ${_viewModel.subscription.remainingShareSlots} suất trống • Bấm "+ Cấp suất" ở thành viên bên dưới'
+                              : 'Đã cấp hết suất • Thu hồi hoặc nâng thêm suất nếu cần',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _navigateToPremium,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text(
+                      'Nâng thêm',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          // 4. Danh sách các thành viên (kèm trạng thái & nút cấp/thu hồi suất Premium Gia đình)
           ...List.generate(familyGroup.members.length, (i) {
             final member = familyGroup.members[i];
+            final sub = _viewModel.subscription;
+            final grantedByMe = sub.isFamilyOwner &&
+                sub.sharedPremiumUids.contains(member.id);
+
             return Container(
               margin: const EdgeInsets.only(bottom: 10),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.borderLight),
+                border: Border.all(
+                  color: grantedByMe
+                      ? AppColors.primaryContainer
+                      : AppColors.borderLight,
+                ),
               ),
               child: Row(
                 children: [
@@ -1978,42 +2537,112 @@ class _FamilyScreenState extends State<FamilyScreen> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Text(
-                    member.name,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                member.name,
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.textPrimary,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            if (member.isOwner) ...[
+                              const SizedBox(width: 5),
+                              const Icon(
+                                Icons.military_tech_rounded,
+                                size: 16,
+                                color: Color(0xFFD97706),
+                              ),
+                            ],
+                          ],
+                        ),
+                        if (member.hasOwnPremium ||
+                            grantedByMe ||
+                            member.grantedPremiumByUid != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            grantedByMe
+                                ? 'Đang dùng suất Premium bạn cấp'
+                                : member.hasOwnPremium
+                                    ? 'Tài khoản Premium'
+                                    : 'Đang dùng suất Premium Gia đình',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  if (member.isOwner) ...[
-                    const SizedBox(width: 6),
-                    const Icon(
-                      Icons.military_tech_rounded,
-                      size: 16,
-                      color: Color(0xFFD97706),
-                    ),
-                  ],
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: member.isOwner
-                          ? AppColors.primaryLight
-                          : const Color(0xFFE8F5E9),
+                  const SizedBox(width: 8),
+                  if (sub.isFamilyOwner &&
+                      !member.isCurrentUser &&
+                      (grantedByMe || !member.hasEffectivePremium)) ...[
+                    InkWell(
+                      onTap: () => _handleToggleMemberSeat(member, grantedByMe),
                       borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      member.isOwner ? 'Chủ hộ' : 'Đã tham gia',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: member.isOwner
-                            ? AppColors.primary
-                            : const Color(0xFF2E7D32),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: grantedByMe
+                              ? AppColors.primary
+                              : AppColors.primaryLight,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: grantedByMe
+                                ? AppColors.primary
+                                : AppColors.primaryContainer,
+                          ),
+                        ),
+                        child: Text(
+                          grantedByMe ? '✓ Đã cấp' : '+ Cấp suất',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.bold,
+                            color: grantedByMe
+                                ? Colors.white
+                                : AppColors.primary,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                  ] else ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: member.isOwner
+                            ? AppColors.primaryLight
+                            : const Color(0xFFE8F5E9),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        member.isOwner ? 'Chủ hộ' : 'Đã tham gia',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: member.isOwner
+                              ? AppColors.primary
+                              : const Color(0xFF2E7D32),
+                        ),
+                      ),
+                    ),
+                  ],
                   if (isOwner && !member.isOwner) ...[
                     const SizedBox(width: 6),
                     IconButton(
@@ -2024,7 +2653,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                       ),
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
-                      onPressed: () => _confirmDeleteMember(member.id, member.name),
+                      onPressed: () =>
+                          _confirmDeleteMember(member.id, member.name),
                     ),
                   ],
                 ],

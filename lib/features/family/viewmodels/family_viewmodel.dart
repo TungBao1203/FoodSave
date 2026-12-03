@@ -2,12 +2,17 @@ import 'package:flutter/material.dart';
 import '../../../data/models/family_member_model.dart';
 import '../../../data/repositories/family_repository.dart';
 import '../../../data/repositories/firestore_family_repository.dart';
+import '../../../data/repositories/firestore_payment_service.dart';
 
 class FamilyViewModel extends ChangeNotifier {
   final IFamilyRepository _familyRepository;
+  final FirestorePaymentService _paymentService;
 
-  FamilyViewModel({IFamilyRepository? familyRepository})
-      : _familyRepository = familyRepository ?? FirestoreFamilyRepository();
+  FamilyViewModel({
+    IFamilyRepository? familyRepository,
+    FirestorePaymentService? paymentService,
+  })  : _familyRepository = familyRepository ?? FirestoreFamilyRepository(),
+        _paymentService = paymentService ?? FirestorePaymentService();
 
   bool _isLoading = false;
   bool get isLoading => _isLoading;
@@ -24,6 +29,12 @@ class FamilyViewModel extends ChangeNotifier {
   List<FamilyInvitationModel> _sentInvitations = [];
   List<FamilyInvitationModel> get sentInvitations => _sentInvitations;
 
+  PremiumSubscriptionInfo _subscription = const PremiumSubscriptionInfo();
+  PremiumSubscriptionInfo get subscription => _subscription;
+
+  bool get userIsPremium =>
+      _subscription.isPremium || (_familyGroup?.isPremium ?? false);
+
   String? _statusMessage;
   String? get statusMessage => _statusMessage;
 
@@ -39,6 +50,7 @@ class FamilyViewModel extends ChangeNotifier {
       _familyGroup = await _familyRepository.getFamilyGroup();
       _userGroups = await _familyRepository.getUserFamilyGroups();
       _receivedInvitations = await _familyRepository.getReceivedInvitations();
+      _subscription = await _paymentService.loadSubscriptionInfo();
       if (_familyGroup != null) {
         _sentInvitations =
             await _familyRepository.getSentInvitations(_familyGroup!.id);
@@ -125,9 +137,12 @@ class FamilyViewModel extends ChangeNotifier {
     }
   }
 
-  Future<bool> leaveGroup({String? groupId}) async {
+  Future<bool> leaveGroup({String? groupId, String? newOwnerUid}) async {
     try {
-      final success = await _familyRepository.leaveGroup(groupId: groupId);
+      final success = await _familyRepository.leaveGroup(
+        groupId: groupId,
+        newOwnerUid: newOwnerUid,
+      );
       if (success) {
         await loadFamilyGroup();
         _statusMessage = 'Đã rời khỏi nhóm gia đình';
@@ -138,6 +153,65 @@ class FamilyViewModel extends ChangeNotifier {
       _errorMessage = _cleanError(e);
       notifyListeners();
       return false;
+    }
+  }
+
+  /// Rời nhiều nhóm gia đình cùng lúc (từ mục Rời nhóm trong Cài đặt).
+  Future<int> leaveMultipleGroups(List<String> groupIds) async {
+    int leftCount = 0;
+    try {
+      for (final id in groupIds) {
+        final ok = await _familyRepository.leaveGroup(groupId: id);
+        if (ok) leftCount++;
+      }
+      await loadFamilyGroup();
+      if (leftCount > 0) {
+        _statusMessage = 'Đã rời $leftCount nhóm gia đình thành công';
+        notifyListeners();
+      }
+    } catch (e) {
+      _errorMessage = _cleanError(e);
+      notifyListeners();
+    }
+    return leftCount;
+  }
+
+  /// Chủ gói Premium Gia đình cấp 1 suất cho [recipientUid].
+  Future<String?> grantPremiumSeat(String recipientUid) async {
+    final famId = _familyGroup?.id;
+    if (famId == null || famId.isEmpty) {
+      return 'Không tìm thấy nhóm gia đình hiện tại.';
+    }
+    try {
+      await _paymentService.grantPremiumSeat(
+        recipientUid: recipientUid,
+        familyId: famId,
+      );
+      await loadFamilyGroup();
+      _statusMessage = 'Đã cấp suất Premium cho thành viên thành công!';
+      notifyListeners();
+      return null;
+    } catch (e) {
+      final msg = _cleanError(e);
+      _errorMessage = msg;
+      notifyListeners();
+      return msg;
+    }
+  }
+
+  /// Thu hồi suất Premium đã cấp cho [recipientUid].
+  Future<String?> revokePremiumSeat(String recipientUid) async {
+    try {
+      await _paymentService.revokePremiumSeat(recipientUid: recipientUid);
+      await loadFamilyGroup();
+      _statusMessage = 'Đã thu hồi suất Premium thành công!';
+      notifyListeners();
+      return null;
+    } catch (e) {
+      final msg = _cleanError(e);
+      _errorMessage = msg;
+      notifyListeners();
+      return msg;
     }
   }
 

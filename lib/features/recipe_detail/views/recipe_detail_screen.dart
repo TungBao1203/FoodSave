@@ -1,14 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/router/routes.dart';
 import '../../../data/models/recipe_model.dart';
 import '../../../data/repositories/firestore_recipe_service.dart';
 import '../viewmodels/recipe_detail_viewmodel.dart';
 import '../widgets/ingredient_item_widget.dart';
 import '../widgets/cooking_step_widget.dart';
 import '../widgets/recipe_stats_row.dart';
-import '../widgets/cooking_timer_modal.dart';
 
 class RecipeDetailScreen extends StatefulWidget {
   final String? recipeId;
@@ -42,18 +39,6 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   void dispose() {
     _viewModel.dispose();
     super.dispose();
-  }
-
-  void _openCookingTimer(String title, int minutes) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => CookingTimerModal(
-        recipeTitle: title,
-        initialMinutes: minutes,
-      ),
-    );
   }
 
   // Lưu lịch sử nấu ăn & cộng điểm thưởng gia đình lên Firestore rồi hiển thị chúc mừng
@@ -324,14 +309,10 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                       ),
                       const SizedBox(height: 14),
 
-                      // Stats Row (Thời gian nấu hẹn giờ & Khẩu phần ăn co giãn)
+                      // Stats Row (Thời gian nấu & Khẩu phần ăn co giãn)
                       RecipeStatsRow(
                         cookTimeMinutes: recipe.cookTimeMinutes,
                         servings: _viewModel.currentServings,
-                        onTimerTap: () => _openCookingTimer(
-                          recipe.title,
-                          recipe.cookTimeMinutes,
-                        ),
                         onDecreaseServings: _viewModel.decreaseServings,
                         onIncreaseServings: _viewModel.increaseServings,
                       ),
@@ -435,54 +416,6 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                               );
                             }),
                           ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Add to Weekly Meal Plan (Premium)
-                      InkWell(
-                        onTap: () {
-                          context.push(Routes.premium);
-                        },
-                        borderRadius: BorderRadius.circular(14),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 14,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryLight,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: AppColors.primaryContainer,
-                              width: 1,
-                            ),
-                          ),
-                          child: const Row(
-                            children: [
-                              Icon(
-                                Icons.calendar_today_outlined,
-                                size: 18,
-                                color: AppColors.primary,
-                              ),
-                              SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  'Thêm vào kế hoạch tuần • Premium',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                              ),
-                              Icon(
-                                Icons.arrow_forward_rounded,
-                                size: 18,
-                                color: AppColors.primary,
-                              ),
-                            ],
-                          ),
                         ),
                       ),
                       const SizedBox(height: 24),

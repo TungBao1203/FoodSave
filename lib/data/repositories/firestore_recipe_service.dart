@@ -3,7 +3,27 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/recipe_model.dart';
+import 'firestore_payment_service.dart';
 import 'firestore_family_repository.dart';
+
+/// Trạng thái hạn mức sử dụng Đầu bếp AI Gemini trong ngày.
+/// - Bản miễn phí: tối đa 3 lượt tạo món AI mỗi ngày.
+/// - Bản Premium (cá nhân hoặc thuộc nhóm gia đình Premium): Không giới hạn.
+class AiQuotaStatus {
+  static const int freeDailyLimit = 3;
+
+  final bool isPremium;
+  final int usedToday;
+
+  const AiQuotaStatus({
+    required this.isPremium,
+    required this.usedToday,
+  });
+
+  bool get canUseAi => isPremium || usedToday < freeDailyLimit;
+  int get remainingToday =>
+      isPremium ? 999 : (freeDailyLimit - usedToday).clamp(0, freeDailyLimit);
+}
 
 /// Kết quả ghi nhận sau khi người dùng bấm "Đã nấu xong" ở Màn hình 08.
 class CookingCompletionResult {
@@ -194,6 +214,75 @@ class FirestoreRecipeService {
         rescuedIngredientsCount: rescuedCount,
         savedToCloud: false,
       );
+    }
+  }
+
+  // ---------------- 3. HẠN MỨC ĐẦU BẾP AI GEMINI (3 LƯỢT/NGÀY CHO FREE) ----------------
+
+  int _demoUsedToday = 0;
+
+  String _todayKey() {
+    final now = DateTime.now();
+    final y = now.year.toString().padLeft(4, '0');
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  /// Kiểm tra user có quyền dùng Đầu bếp AI hôm nay không
+  /// (Tự mua Cá nhân/Gia đình hoặc đang giữ suất Premium Gia đình hợp lệ = không giới hạn).
+  Future<AiQuotaStatus> checkAiQuota() async {
+    final user = _currentUser;
+    if (user == null) {
+      return AiQuotaStatus(isPremium: false, usedToday: _demoUsedToday);
+    }
+
+    try {
+      final results = await Future.wait([
+        _db.collection('users').doc(user.uid).get(),
+        FirestorePaymentService().isUserEffectivelyPremium(user.uid),
+      ]);
+      final userSnap = results[0] as DocumentSnapshot<Map<String, dynamic>>;
+      final isPremium = results[1] as bool;
+      final data = userSnap.data() ?? {};
+
+      final today = _todayKey();
+      final storedDate = data['aiUsageDate'] as String?;
+      final usedToday = storedDate == today
+          ? ((data['aiUsageCount'] as num?)?.toInt() ?? 0)
+          : 0;
+
+      return AiQuotaStatus(isPremium: isPremium, usedToday: usedToday);
+    } catch (e) {
+      debugPrint('FirestoreRecipeService.checkAiQuota error: $e');
+      return const AiQuotaStatus(isPremium: false, usedToday: 0);
+    }
+  }
+
+  /// Ghi nhận đã dùng 1 lượt Đầu bếp AI trong ngày lên Firestore `users/{uid}`.
+  Future<void> consumeAiQuota() async {
+    final user = _currentUser;
+    if (user == null) {
+      _demoUsedToday++;
+      return;
+    }
+
+    try {
+      final today = _todayKey();
+      final userRef = _db.collection('users').doc(user.uid);
+      final userSnap = await userRef.get();
+      final storedDate = userSnap.data()?['aiUsageDate'] as String?;
+      final currentCount = storedDate == today
+          ? ((userSnap.data()?['aiUsageCount'] as num?)?.toInt() ?? 0)
+          : 0;
+
+      await userRef.set({
+        'aiUsageDate': today,
+        'aiUsageCount': currentCount + 1,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (e) {
+      debugPrint('FirestoreRecipeService.consumeAiQuota error: $e');
     }
   }
 }

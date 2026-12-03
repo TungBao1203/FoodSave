@@ -10,12 +10,36 @@ class PaymentConfig {
   static const String accountNumber = '56898386888';
   static const String accountName = 'NGUYEN HOAI VU';
 
+  /// URL máy chủ Render xử lý Webhook SePay & OTP đổi email
+  static const String backendBaseUrl = 'https://foodsave-w99s.onrender.com';
+
   /// Tiền tố mã đơn hàng (giúp Webhook SePay tách đúng mã đơn từ nội dung CK)
   static const String orderPrefix = 'FS';
 
-  /// Bảng giá gói Premium (VNĐ)
+  /// Bảng giá gói Premium Cá nhân (1 người — VNĐ)
   static const int monthlyPriceVnd = 59000;
   static const int yearlyPriceVnd = 348000;
+
+  /// Bảng giá gói Premium Gia đình theo số suất (giá người đầu + mỗi thành viên thêm)
+  static const int minFamilySeats = 2;
+  static const int maxFamilySeats = 10;
+  static const int defaultFamilySeats = 4;
+  static const int familyExtraSeatMonthlyVnd = 25000;
+  static const int familyExtraSeatYearlyVnd = 150000;
+
+  /// Tính tổng giá VNĐ theo gói (Cá nhân / Gia đình), kỳ hạn (Tháng / Năm) và số suất.
+  static int calculatePriceVnd({
+    required bool isYearly,
+    required bool isFamily,
+    int seats = 1,
+  }) {
+    final base = isYearly ? yearlyPriceVnd : monthlyPriceVnd;
+    if (!isFamily || seats <= 1) return base;
+    final clampedSeats = seats.clamp(minFamilySeats, maxFamilySeats);
+    final extraPerSeat =
+        isYearly ? familyExtraSeatYearlyVnd : familyExtraSeatMonthlyVnd;
+    return base + (clampedSeats - 1) * extraPerSeat;
+  }
 
   /// Tạo URL ảnh VietQR động chuẩn SePay (quét bằng mọi app ngân hàng VN)
   static String buildSepayQrUrl({

@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/router/routes.dart';
 import '../../../data/models/food_model.dart';
 import '../../../data/models/recipe_model.dart';
+import '../../../data/repositories/firestore_recipe_service.dart';
 import '../../../shared/data/food_repository.dart';
 import '../../../shared/models/food_item.dart';
 import '../../../shared/widgets/app_leaf_logo.dart';
@@ -64,8 +65,70 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
     return await _viewModel.getFridgeFoods();
   }
 
-  // Mở AI Chef Studio để người dùng tùy chọn nguyên liệu và phong cách ẩm thực
+  // Mở AI Chef Studio (kiểm tra hạn mức 3 lượt/ngày cho Free, không giới hạn cho Premium)
   void _handleGenerateAiRecipe() async {
+    final quota = await FirestoreRecipeService().checkAiQuota();
+    if (!mounted) return;
+
+    if (!quota.canUseAi) {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryLight,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.auto_awesome_rounded,
+                  color: AppColors.primary,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Đã hết lượt AI hôm nay',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16.5),
+                ),
+              ),
+            ],
+          ),
+          content: const Text(
+            'Tài khoản miễn phí có tối đa 3 lượt sáng tạo món cùng Đầu bếp AI mỗi ngày.\n\nNâng cấp FoodSave Premium để dùng Đầu bếp AI Gemini không giới hạn cho cả gia đình!',
+            style: TextStyle(
+              fontSize: 13.5,
+              color: AppColors.textSecondary,
+              height: 1.4,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Để mai', style: TextStyle(color: AppColors.textMuted)),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                context.push(Routes.premium);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: const Text('Nâng cấp Premium'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
     final fridgeFoods = await _loadSharedFridgeFoods();
     if (!mounted) return;
 
@@ -78,10 +141,14 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
       builder: (ctx) => AiChefModal(
         fridgeFoods: fridgeFoods,
         onGenerate: (selectedFoods, preference) async {
-          return await _viewModel.generateAiRecipe(
+          final generated = await _viewModel.generateAiRecipe(
             selectedFoods: selectedFoods,
             preference: preference,
           );
+          if (generated != null && !quota.isPremium) {
+            await FirestoreRecipeService().consumeAiQuota();
+          }
+          return generated;
         },
       ),
     );

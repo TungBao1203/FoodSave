@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../models/family_member_model.dart';
 import '../models/food_model.dart';
 import 'family_repository.dart';
+import 'firestore_payment_service.dart';
 
 /// Repository kết nối trực tiếp Cloud Firestore (`foodsave-58919`) cho Màn hình 09 & 10.
 ///
@@ -83,6 +84,17 @@ class FirestoreFamilyRepository implements IFamilyRepository {
     return _avatarPalette[uid.hashCode.abs() % _avatarPalette.length];
   }
 
+  bool _isUserDataPremium(Map<String, dynamic>? userData) {
+    if (userData == null) return false;
+    final flag = (userData['isPremium'] as bool?) ?? false;
+    if (!flag) return false;
+    final expiryTs = userData['premiumExpiryDate'];
+    if (expiryTs is Timestamp && expiryTs.toDate().isBefore(DateTime.now())) {
+      return false;
+    }
+    return true;
+  }
+
   /// Đảm bảo user có hồ sơ trong `users/{uid}` và ít nhất 1 nhóm gia đình trên Firestore.
   Future<String> _ensureActiveFamilyId(User user) async {
     final userRef = _usersCol.doc(user.uid);
@@ -91,7 +103,7 @@ class FirestoreFamilyRepository implements IFamilyRepository {
     final email = user.email?.trim().toLowerCase() ?? '';
 
     String? familyId = userSnap.data()?['familyId'] as String?;
-    final bool userIsPremium = (userSnap.data()?['isPremium'] as bool?) ?? false;
+    final bool userIsPremium = _isUserDataPremium(userSnap.data());
 
     // Kiểm tra nhóm đang chọn có còn tồn tại và user vẫn là thành viên hay không
     if (familyId != null && familyId.isNotEmpty) {
@@ -99,7 +111,7 @@ class FirestoreFamilyRepository implements IFamilyRepository {
       if (famSnap.exists) {
         final memberIds = List<String>.from(famSnap.data()?['memberIds'] ?? []);
         if (memberIds.contains(user.uid)) {
-          // Đồng bộ lại thông tin email/tên user nếu cần
+          // Đồng bộ lại thông tin email/tên user nếu cần (không ghi đè isPremium đã có)
           if (!userSnap.exists) {
             await userRef.set({
               'uid': user.uid,
@@ -125,15 +137,18 @@ class FirestoreFamilyRepository implements IFamilyRepository {
 
     if (existingGroups.docs.isNotEmpty) {
       final foundId = existingGroups.docs.first.id;
-      await userRef.set({
+      final updatePayload = <String, dynamic>{
         'uid': user.uid,
         'displayName': displayName,
         'email': email,
         'familyId': foundId,
-        'isPremium': userIsPremium,
         'avatarColor': _pickColorForUid(user.uid),
         'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      };
+      if (!userSnap.exists) {
+        updatePayload['isPremium'] = false;
+      }
+      await userRef.set(updatePayload, SetOptions(merge: true));
       return foundId;
     }
 
@@ -162,30 +177,49 @@ class FirestoreFamilyRepository implements IFamilyRepository {
       'joinedAt': FieldValue.serverTimestamp(),
     });
 
-    await userRef.set({
+    final userPayload = <String, dynamic>{
       'uid': user.uid,
       'displayName': displayName,
       'email': email,
       'familyId': newFamilyRef.id,
-      'isPremium': userIsPremium,
       'avatarColor': colorValue,
-      'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    };
+    if (!userSnap.exists) {
+      userPayload['isPremium'] = false;
+      userPayload['createdAt'] = FieldValue.serverTimestamp();
+    }
+    await userRef.set(userPayload, SetOptions(merge: true));
 
     return newFamilyRef.id;
   }
 
   Future<FamilyGroupModel> _loadGroupFromDoc(
     DocumentSnapshot<Map<String, dynamic>> doc,
-    String currentUid,
-  ) async {
+    String currentUid, {
+    bool userIsPremium = false,
+  }) async {
     final data = doc.data() ?? {};
     final ownerId = (data['ownerId'] as String?) ?? '';
     final membersSnap = await doc.reference
         .collection('members')
         .orderBy('joinedAt', descending: false)
         .get();
+
+    // Đọc thông tin Premium cá nhân & suất được cấp của từng thành viên (song song)
+    final memberUids = membersSnap.docs
+        .map((mDoc) => (mDoc.data()['userId'] as String?) ?? mDoc.id)
+        .toList();
+    final userDocs = await Future.wait(
+      memberUids.map((uid) => _usersCol.doc(uid).get()),
+    );
+    final userMap = <String, Map<String, dynamic>>{};
+    for (int i = 0; i < memberUids.length; i++) {
+      final d = userDocs[i].data();
+      if (d != null) {
+        userMap[memberUids[i]] = d;
+      }
+    }
 
     final members = membersSnap.docs.map((mDoc) {
       final m = mDoc.data();
@@ -198,6 +232,15 @@ class FirestoreFamilyRepository implements IFamilyRepository {
       final joinedDate =
           joinedTs is Timestamp ? joinedTs.toDate() : DateTime.now();
 
+      final uData = userMap[uid];
+      final hasOwnPremium = _isUserDataPremium(uData);
+      final rawGranterUid = uData?['grantedPremiumByUid'] as String?;
+      final grantedExpiry = uData?['grantedPremiumExpiryDate'];
+      final grantedValid = rawGranterUid != null &&
+          rawGranterUid.isNotEmpty &&
+          !(grantedExpiry is Timestamp &&
+              grantedExpiry.toDate().isBefore(DateTime.now()));
+
       return FamilyMemberModel(
         id: uid,
         name: displayName,
@@ -207,6 +250,8 @@ class FirestoreFamilyRepository implements IFamilyRepository {
         avatarBgColor: Color(colorInt),
         isOwner: isOwner,
         isCurrentUser: uid == currentUid,
+        hasOwnPremium: hasOwnPremium,
+        grantedPremiumByUid: grantedValid ? rawGranterUid : null,
         joinedDate: joinedDate,
       );
     }).toList();
@@ -223,10 +268,14 @@ class FirestoreFamilyRepository implements IFamilyRepository {
       name: (data['name'] as String?) ?? 'Nhà mình',
       inviteCode: (data['inviteCode'] as String?) ?? 'U4RGDP',
       ownerId: ownerId,
-      maxMembers: (data['maxMembers'] as int?) ?? 2,
-      isPremium: (data['isPremium'] as bool?) ?? false,
+      maxMembers: 999,
+      isPremium: userIsPremium,
       members: members,
     );
+  }
+
+  Future<bool> _fetchUserIsPremium(String uid) async {
+    return FirestorePaymentService().isUserEffectivelyPremium(uid);
   }
 
   @override
@@ -235,8 +284,13 @@ class FirestoreFamilyRepository implements IFamilyRepository {
     if (user == null) return _fallback.getFamilyGroup();
 
     final activeId = await _ensureActiveFamilyId(user);
-    final doc = await _familiesCol.doc(activeId).get();
-    return _loadGroupFromDoc(doc, user.uid);
+    final results = await Future.wait([
+      _familiesCol.doc(activeId).get(),
+      _fetchUserIsPremium(user.uid),
+    ]);
+    final doc = results[0] as DocumentSnapshot<Map<String, dynamic>>;
+    final userIsPremium = results[1] as bool;
+    return _loadGroupFromDoc(doc, user.uid, userIsPremium: userIsPremium);
   }
 
   @override
@@ -245,12 +299,18 @@ class FirestoreFamilyRepository implements IFamilyRepository {
     if (user == null) return _fallback.getUserFamilyGroups();
 
     await _ensureActiveFamilyId(user);
-    final snap =
-        await _familiesCol.where('memberIds', arrayContains: user.uid).get();
+    final results = await Future.wait([
+      _familiesCol.where('memberIds', arrayContains: user.uid).get(),
+      _fetchUserIsPremium(user.uid),
+    ]);
+    final snap = results[0] as QuerySnapshot<Map<String, dynamic>>;
+    final userIsPremium = results[1] as bool;
 
     final groups = <FamilyGroupModel>[];
     for (final doc in snap.docs) {
-      groups.add(await _loadGroupFromDoc(doc, user.uid));
+      groups.add(
+        await _loadGroupFromDoc(doc, user.uid, userIsPremium: userIsPremium),
+      );
     }
     return groups;
   }
@@ -275,7 +335,7 @@ class FirestoreFamilyRepository implements IFamilyRepository {
     final displayName = _resolveDisplayName(user);
     final email = user.email?.trim().toLowerCase() ?? '';
     final userSnap = await _usersCol.doc(user.uid).get();
-    final isPremium = (userSnap.data()?['isPremium'] as bool?) ?? false;
+    final isPremium = _isUserDataPremium(userSnap.data());
     final colorValue = _pickColorForUid(user.uid);
 
     final newRef = _familiesCol.doc();
@@ -330,16 +390,8 @@ class FirestoreFamilyRepository implements IFamilyRepository {
     final targetDoc = querySnap.docs.first;
     final data = targetDoc.data();
     final memberIds = List<String>.from(data['memberIds'] ?? []);
-    final isPremium = (data['isPremium'] as bool?) ?? false;
-    final maxMembers = (data['maxMembers'] as int?) ?? 2;
 
     if (!memberIds.contains(user.uid)) {
-      if (!isPremium && memberIds.length >= maxMembers) {
-        throw Exception(
-          'Nhóm này đã đạt giới hạn $maxMembers thành viên của gói miễn phí.',
-        );
-      }
-
       final displayName = _resolveDisplayName(user);
       final email = user.email?.trim().toLowerCase() ?? '';
       final colorValue = _pickColorForUid(user.uid);
@@ -365,7 +417,8 @@ class FirestoreFamilyRepository implements IFamilyRepository {
     }, SetOptions(merge: true));
 
     final updatedDoc = await targetDoc.reference.get();
-    return _loadGroupFromDoc(updatedDoc, user.uid);
+    final userIsPremium = await _fetchUserIsPremium(user.uid);
+    return _loadGroupFromDoc(updatedDoc, user.uid, userIsPremium: userIsPremium);
   }
 
   @override
@@ -381,6 +434,12 @@ class FirestoreFamilyRepository implements IFamilyRepository {
       'memberIds': FieldValue.arrayRemove([memberId]),
     });
 
+    // Tự động thu hồi suất Premium Gia đình nếu thành viên bị xóa đang giữ suất tại nhóm này
+    await FirestorePaymentService().cleanupSeatsOnMemberLeave(
+      memberUid: memberId,
+      familyId: activeId,
+    );
+
     return true;
   }
 
@@ -391,6 +450,14 @@ class FirestoreFamilyRepository implements IFamilyRepository {
 
     final activeId = await _ensureActiveFamilyId(user);
     final familyRef = _familiesCol.doc(activeId);
+    final famSnap = await familyRef.get();
+    final memberIds = List<String>.from(famSnap.data()?['memberIds'] ?? []);
+
+    // Thu hồi toàn bộ suất Premium Gia đình gắn với nhóm sắp xóa
+    await FirestorePaymentService().cleanupSeatsOnGroupDelete(
+      familyId: activeId,
+      memberIds: memberIds,
+    );
 
     // Xóa toàn bộ sub-collection members trước khi xóa document nhóm
     final membersSnap = await familyRef.collection('members').get();
@@ -411,9 +478,11 @@ class FirestoreFamilyRepository implements IFamilyRepository {
   }
 
   @override
-  Future<bool> leaveGroup({String? groupId}) async {
+  Future<bool> leaveGroup({String? groupId, String? newOwnerUid}) async {
     final user = _currentUser;
-    if (user == null) return _fallback.leaveGroup(groupId: groupId);
+    if (user == null) {
+      return _fallback.leaveGroup(groupId: groupId, newOwnerUid: newOwnerUid);
+    }
 
     final targetId = groupId ?? await _ensureActiveFamilyId(user);
     final familyRef = _familiesCol.doc(targetId);
@@ -421,6 +490,12 @@ class FirestoreFamilyRepository implements IFamilyRepository {
     if (!famSnap.exists) return false;
 
     final ownerId = (famSnap.data()?['ownerId'] as String?) ?? '';
+
+    // Tự động thu hồi suất Premium nếu người rời là người nhận suất hoặc người cấp suất tại nhóm này
+    await FirestorePaymentService().cleanupSeatsOnMemberLeave(
+      memberUid: user.uid,
+      familyId: targetId,
+    );
 
     // Rút tài khoản hiện tại khỏi nhóm
     await familyRef.collection('members').doc(user.uid).delete();
@@ -439,7 +514,19 @@ class FirestoreFamilyRepository implements IFamilyRepository {
       await familyRef.delete();
     } else if (ownerId == user.uid) {
       // Chủ hộ rời nhóm nhưng nhóm vẫn còn người thân -> chuyển quyền Chủ hộ
-      final nextOwnerDoc = remainingMembers.docs.first;
+      // Ưu tiên người được chỉ định [newOwnerUid], nếu không có thì chọn người vào sớm nhất
+      QueryDocumentSnapshot<Map<String, dynamic>> nextOwnerDoc =
+          remainingMembers.docs.first;
+      if (newOwnerUid != null && newOwnerUid.isNotEmpty) {
+        for (final doc in remainingMembers.docs) {
+          final docUid = (doc.data()['userId'] as String?) ?? doc.id;
+          if (docUid == newOwnerUid) {
+            nextOwnerDoc = doc;
+            break;
+          }
+        }
+      }
+
       final nextOwnerUid =
           (nextOwnerDoc.data()['userId'] as String?) ?? nextOwnerDoc.id;
 
@@ -555,9 +642,6 @@ class FirestoreFamilyRepository implements IFamilyRepository {
     }
 
     final group = await getFamilyGroup();
-    if (group.isFull && !group.isPremium) {
-      return false;
-    }
 
     // Kiểm tra người này đã ở trong nhóm chưa
     final alreadyMember = group.members.any(
@@ -652,16 +736,8 @@ class FirestoreFamilyRepository implements IFamilyRepository {
 
     final famData = famSnap.data() ?? {};
     final memberIds = List<String>.from(famData['memberIds'] ?? []);
-    final isPremium = (famData['isPremium'] as bool?) ?? false;
-    final maxMembers = (famData['maxMembers'] as int?) ?? 2;
 
     if (!memberIds.contains(user.uid)) {
-      if (!isPremium && memberIds.length >= maxMembers) {
-        throw Exception(
-          'Nhóm này đã đạt giới hạn $maxMembers thành viên của gói miễn phí.',
-        );
-      }
-
       final displayName = _resolveDisplayName(user);
       final email = user.email?.trim().toLowerCase() ?? '';
       final colorValue = _pickColorForUid(user.uid);
@@ -717,7 +793,6 @@ class FirestoreFamilyRepository implements IFamilyRepository {
     if (user == null) return _fallback.inviteByPhone(phone);
 
     final group = await getFamilyGroup();
-    if (group.isFull && !group.isPremium) return false;
 
     await _invitationsCol.add({
       'familyId': group.id,
@@ -737,9 +812,6 @@ class FirestoreFamilyRepository implements IFamilyRepository {
     if (user == null) return _fallback.generateInviteLink(method);
 
     final group = await getFamilyGroup();
-    if (group.isFull && !group.isPremium) {
-      throw Exception('Đã đạt giới hạn số lượng thành viên miễn phí');
-    }
     return 'https://foodsave.app/join/${group.inviteCode}?method=$method';
   }
 

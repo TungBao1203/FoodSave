@@ -10,7 +10,7 @@ abstract class IFamilyRepository {
   Future<void> selectActiveGroup(String groupId);
   Future<bool> removeMember(String memberId);
   Future<bool> deleteGroup();
-  Future<bool> leaveGroup({String? groupId});
+  Future<bool> leaveGroup({String? groupId, String? newOwnerUid});
   Future<String> generateInviteLink(String method);
   Future<bool> inviteByPhone(String phone);
   Future<bool> inviteByEmail(String email);
@@ -35,7 +35,7 @@ class FamilyRepository implements IFamilyRepository {
       name: 'Nhà mình',
       inviteCode: 'U4RGDP',
       ownerId: 'mem_1',
-      maxMembers: 2,
+      maxMembers: 999,
       isPremium: false,
       members: [
         FamilyMemberModel(
@@ -120,7 +120,7 @@ class FamilyRepository implements IFamilyRepository {
       name: 'Nhà mình',
       inviteCode: 'U4RGDP',
       ownerId: 'mem_1',
-      maxMembers: 2,
+      maxMembers: 999,
       isPremium: false,
       members: [
         FamilyMemberModel(
@@ -140,7 +140,7 @@ class FamilyRepository implements IFamilyRepository {
   }
 
   @override
-  Future<bool> leaveGroup({String? groupId}) async {
+  Future<bool> leaveGroup({String? groupId, String? newOwnerUid}) async {
     await Future.delayed(const Duration(milliseconds: 100));
     final updatedMembers =
         _familyGroup.members.where((m) => !m.isCurrentUser).toList();
@@ -187,10 +187,6 @@ class FamilyRepository implements IFamilyRepository {
   @override
   Future<bool> inviteByPhone(String phone) async {
     await Future.delayed(const Duration(milliseconds: 100));
-    if (_familyGroup.isFull && !_familyGroup.isPremium) {
-      return false;
-    }
-    // Khi còn chỗ hoặc đã là Premium: tự động thêm thành viên mới
     final suffix = phone.length >= 4 ? phone.substring(phone.length - 4) : phone;
     final newMember = FamilyMemberModel(
       id: 'mem_${DateTime.now().millisecondsSinceEpoch}',
@@ -211,9 +207,6 @@ class FamilyRepository implements IFamilyRepository {
   @override
   Future<bool> inviteByEmail(String email) async {
     await Future.delayed(const Duration(milliseconds: 100));
-    if (_familyGroup.isFull && !_familyGroup.isPremium) {
-      return false;
-    }
     final normalized = email.trim().toLowerCase();
     final alreadyPending = _sentInvitations.any(
       (inv) => inv.invitedEmail == normalized && inv.status == 'pending',
@@ -263,9 +256,6 @@ class FamilyRepository implements IFamilyRepository {
   @override
   Future<String> generateInviteLink(String method) async {
     await Future.delayed(const Duration(milliseconds: 100));
-    if (_familyGroup.isFull && !_familyGroup.isPremium) {
-      throw Exception('Đã đạt giới hạn số lượng thành viên miễn phí');
-    }
     return 'https://foodsave.app/join/${_familyGroup.id}?method=$method';
   }
 

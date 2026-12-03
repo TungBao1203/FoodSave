@@ -9,6 +9,8 @@ class FamilyMemberModel {
   final Color avatarBgColor;
   final bool isOwner;
   final bool isCurrentUser;
+  final bool hasOwnPremium;
+  final String? grantedPremiumByUid;
   final DateTime joinedDate;
 
   const FamilyMemberModel({
@@ -20,8 +22,14 @@ class FamilyMemberModel {
     required this.avatarBgColor,
     this.isOwner = false,
     this.isCurrentUser = false,
+    this.hasOwnPremium = false,
+    this.grantedPremiumByUid,
     required this.joinedDate,
   });
+
+  bool get hasEffectivePremium =>
+      hasOwnPremium ||
+      (grantedPremiumByUid != null && grantedPremiumByUid!.isNotEmpty);
 
   FamilyMemberModel copyWith({
     String? id,
@@ -32,6 +40,8 @@ class FamilyMemberModel {
     Color? avatarBgColor,
     bool? isOwner,
     bool? isCurrentUser,
+    bool? hasOwnPremium,
+    String? grantedPremiumByUid,
     DateTime? joinedDate,
   }) {
     return FamilyMemberModel(
@@ -43,6 +53,8 @@ class FamilyMemberModel {
       avatarBgColor: avatarBgColor ?? this.avatarBgColor,
       isOwner: isOwner ?? this.isOwner,
       isCurrentUser: isCurrentUser ?? this.isCurrentUser,
+      hasOwnPremium: hasOwnPremium ?? this.hasOwnPremium,
+      grantedPremiumByUid: grantedPremiumByUid ?? this.grantedPremiumByUid,
       joinedDate: joinedDate ?? this.joinedDate,
     );
   }
@@ -62,13 +74,14 @@ class FamilyGroupModel {
     required this.name,
     this.inviteCode = 'U4RGDP',
     this.ownerId = '',
-    this.maxMembers = 2,
+    this.maxMembers = 999,
     this.isPremium = false,
     required this.members,
   });
 
   int get currentCount => members.length;
-  bool get isFull => currentCount >= maxMembers;
+  // Mời thành viên vào nhóm tủ lạnh chung hoàn toàn miễn phí & không giới hạn
+  bool get isFull => false;
 
   FamilyGroupModel copyWith({
     String? id,
