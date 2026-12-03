@@ -1,6 +1,7 @@
 import '../models/recipe_model.dart';
 import '../models/food_model.dart';
 import 'family_repository.dart';
+import 'firestore_recipe_service.dart';
 import '../../core/services/gemini_service.dart';
 
 abstract class IRecipeRepository {
@@ -12,6 +13,7 @@ abstract class IRecipeRepository {
   Future<List<RecipeModel>> getBookmarkedRecipes();
   Future<List<RecipeModel>> getSuggestionsBasedOnFridge(List<FoodModel> fridgeFoods);
   Future<RecipeModel> generateAiRecipe({List<FoodModel>? fridgeFoods, String? preference});
+  Future<CookingCompletionResult> markRecipeCooked(RecipeModel recipe, {int? servings});
 }
 
 class RecipeRepository implements IRecipeRepository {
@@ -22,6 +24,55 @@ class RecipeRepository implements IRecipeRepository {
   }
 
   late List<RecipeModel> _recipes;
+  final FirestoreRecipeService _cloudService = FirestoreRecipeService();
+  String? _syncedUid;
+  bool _hasSyncedBookmarks = false;
+
+  /// Đồng bộ bookmark từ Firestore `users/{uid}/saved_recipes` theo đúng tài khoản đang đăng nhập.
+  Future<void> _syncBookmarksIfNeeded({bool force = false}) async {
+    final currentUid = _cloudService.currentUid;
+    if (currentUid == null) {
+      // Nếu vừa đăng xuất sang Demo, reset cờ sync
+      if (_syncedUid != null) {
+        _syncedUid = null;
+        _hasSyncedBookmarks = false;
+        _recipes = _getInitialRecipes();
+      }
+      return;
+    }
+
+    if (!force && _hasSyncedBookmarks && _syncedUid == currentUid) {
+      return;
+    }
+
+    // Nếu đổi sang tài khoản khác, đặt lại toàn bộ trạng thái bookmark trước khi tải mới
+    if (_syncedUid != currentUid) {
+      _recipes = _getInitialRecipes();
+    }
+
+    final savedRecipes = await _cloudService.loadSavedRecipes();
+    final savedMap = {for (final r in savedRecipes) r.id: r};
+
+    // 1. Cập nhật trạng thái isBookmarked cho danh sách sẵn có
+    for (int i = 0; i < _recipes.length; i++) {
+      final item = _recipes[i];
+      final shouldBookmark = savedMap.containsKey(item.id);
+      if (item.isBookmarked != shouldBookmark) {
+        _recipes[i] = item.copyWith(isBookmarked: shouldBookmark);
+      }
+    }
+
+    // 2. Thêm các món AI đã lưu từ phiên trước chưa có trong danh sách mặc định
+    for (final saved in savedRecipes.reversed) {
+      final exists = _recipes.any((r) => r.id == saved.id);
+      if (!exists) {
+        _recipes.insert(0, saved.copyWith(isBookmarked: true));
+      }
+    }
+
+    _syncedUid = currentUid;
+    _hasSyncedBookmarks = true;
+  }
 
   List<RecipeModel> _getInitialRecipes() {
     return [
@@ -852,6 +903,7 @@ class RecipeRepository implements IRecipeRepository {
 
   @override
   Future<List<RecipeModel>> getSuggestedRecipes({String? activeFilter}) async {
+    await _syncBookmarksIfNeeded();
     await Future.delayed(const Duration(milliseconds: 60));
     var list = List<RecipeModel>.from(_recipes);
 
@@ -886,6 +938,7 @@ class RecipeRepository implements IRecipeRepository {
 
   @override
   Future<RecipeModel?> getFeaturedRecipe({String? activeFilter}) async {
+    await _syncBookmarksIfNeeded();
     await Future.delayed(const Duration(milliseconds: 40));
     var pool = List<RecipeModel>.from(_recipes);
 
@@ -925,6 +978,7 @@ class RecipeRepository implements IRecipeRepository {
 
   @override
   Future<RecipeModel?> getRecipeById(String id) async {
+    await _syncBookmarksIfNeeded();
     await Future.delayed(const Duration(milliseconds: 40));
     try {
       return _recipes.firstWhere((r) => r.id == id);
@@ -945,19 +999,41 @@ class RecipeRepository implements IRecipeRepository {
 
   @override
   Future<void> toggleBookmark(String id, [RecipeModel? fallbackRecipe]) async {
+    RecipeModel? updated;
     final index = _recipes.indexWhere((r) => r.id == id);
     if (index != -1) {
       final item = _recipes[index];
-      _recipes[index] = item.copyWith(isBookmarked: !item.isBookmarked);
+      updated = item.copyWith(isBookmarked: !item.isBookmarked);
+      _recipes[index] = updated;
     } else if (fallbackRecipe != null) {
-      _recipes.insert(0, fallbackRecipe.copyWith(isBookmarked: true));
+      updated = fallbackRecipe.copyWith(isBookmarked: true);
+      _recipes.insert(0, updated);
+    }
+
+    if (updated != null) {
+      if (updated.isBookmarked) {
+        await _cloudService.saveBookmark(updated);
+      } else {
+        await _cloudService.removeBookmark(updated.id);
+      }
     }
   }
 
   @override
   Future<List<RecipeModel>> getBookmarkedRecipes() async {
-    await Future.delayed(const Duration(milliseconds: 40));
+    await _syncBookmarksIfNeeded(force: true);
     return _recipes.where((r) => r.isBookmarked).toList();
+  }
+
+  @override
+  Future<CookingCompletionResult> markRecipeCooked(
+    RecipeModel recipe, {
+    int? servings,
+  }) async {
+    return await _cloudService.recordCookingCompleted(
+      recipe,
+      servings: servings ?? recipe.servings,
+    );
   }
 
   @override

@@ -11,7 +11,8 @@ lib/
 │   ├── app_colors.dart                          # Bảng màu chung toàn ứng dụng
 │   ├── app_theme.dart                           # ThemeData chung toàn ứng dụng
 │   ├── constants/
-│   │   └── app_constants.dart                   # Hằng số ứng dụng
+│   │   ├── app_constants.dart                   # Hằng số ứng dụng
+│   │   └── payment_config.dart                  # Cấu hình ngân hàng TPBank & SePay VietQR
 │   ├── router/
 │   │   ├── app_router.dart                      # Định tuyến GoRouter & bảo vệ phiên đăng nhập
 │   │   └── routes.dart                          # Danh sách đường dẫn toàn ứng dụng
@@ -34,6 +35,8 @@ lib/
 │   │   └── family_member_model.dart             # Model nhóm, thành viên & lời mời gia đình
 │   └── repositories/
 │       ├── recipe_repository.dart               # Cung cấp, gợi ý, lưu & bookmark công thức
+│       ├── firestore_recipe_service.dart        # Lưu bookmark, lịch sử nấu & điểm thưởng lên Firestore
+│       ├── firestore_payment_service.dart       # Tạo đơn thanh toán VietQR & lắng nghe trạng thái realtime
 │       ├── family_repository.dart               # Interface IFamilyRepository & fallback chế độ demo
 │       └── firestore_family_repository.dart     # Kết nối Cloud Firestore thật (users, families, invitations)
 │
@@ -94,7 +97,8 @@ lib/
 │       ├── viewmodels/premium_viewmodel.dart
 │       └── widgets/
 │           ├── plan_selector_widget.dart
-│           └── feature_comparison_table.dart
+│           ├── feature_comparison_table.dart
+│           └── vietqr_payment_sheet.dart        # Thanh toán VietQR động (SePay + TPBank) realtime
 │
 └── shared/
     ├── data/

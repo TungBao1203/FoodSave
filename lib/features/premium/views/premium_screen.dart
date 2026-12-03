@@ -3,6 +3,7 @@ import '../../../core/theme/app_colors.dart';
 import '../viewmodels/premium_viewmodel.dart';
 import '../widgets/plan_selector_widget.dart';
 import '../widgets/feature_comparison_table.dart';
+import '../widgets/vietqr_payment_sheet.dart';
 
 class PremiumScreen extends StatefulWidget {
   const PremiumScreen({super.key});
@@ -27,29 +28,96 @@ class _PremiumScreenState extends State<PremiumScreen> {
   }
 
   void _handleUpgrade() async {
-    final success = await _viewModel.upgrade();
-    if (!mounted) return;
-
-    if (success) {
+    if (!_viewModel.isSignedIn) {
       showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
-          icon: const Icon(
-            Icons.check_circle_rounded,
-            color: AppColors.accentGreen,
-            size: 48,
-          ),
-          title: const Text('Nâng cấp thành công!'),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text('Cần đăng nhập tài khoản'),
           content: const Text(
-            'Chúc mừng bạn đã mở khóa toàn bộ quyền lợi FoodSave Premium! Nhóm gia đình hiện không còn giới hạn thành viên.',
+            'Vui lòng đăng nhập tài khoản FoodSave (không phải chế độ demo) để tạo mã thanh toán VietQR và lưu gói Premium vào tài khoản của bạn.',
           ),
           actions: [
             ElevatedButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                Navigator.pop(context); // Go back
-              },
-              child: const Text('Bắt đầu trải nghiệm'),
+              onPressed: () => Navigator.pop(ctx),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Đã hiểu'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    final order = await _viewModel.createPaymentOrder();
+    if (!mounted) return;
+
+    if (order == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _viewModel.errorMessage ?? 'Không thể tạo đơn thanh toán lúc này.',
+          ),
+          backgroundColor: AppColors.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    final paid = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => VietQrPaymentSheet(
+        order: order,
+        statusStream: _viewModel.watchOrderStatus(order.orderCode),
+        onCancelOrder: () => _viewModel.cancelOrder(order.orderCode),
+      ),
+    );
+
+    if (paid == true && mounted) {
+      _viewModel.markUpgraded();
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          icon: const Icon(
+            Icons.check_circle_rounded,
+            color: AppColors.accentGreen,
+            size: 52,
+          ),
+          title: const Text(
+            'Thanh toán thành công!',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          content: Text(
+            'Giao dịch VietQR (${order.orderCode}) đã được xác nhận! Chúc mừng bạn đã mở khóa toàn bộ quyền lợi ${order.planLabel} cho cả gia đình.',
+            textAlign: TextAlign.center,
+          ),
+          actions: [
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  Navigator.pop(context); // Quay về màn hình trước & đồng bộ
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text('Bắt đầu trải nghiệm'),
+              ),
             ),
           ],
         ),

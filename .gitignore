@@ -48,3 +48,8 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Payment Webhook Server secrets & dependencies
+payment_server/node_modules/
+payment_server/.env
+*firebase-adminsdk*.json
