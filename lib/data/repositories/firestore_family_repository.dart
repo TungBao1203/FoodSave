@@ -271,6 +271,10 @@ class FirestoreFamilyRepository implements IFamilyRepository {
       ownerId: ownerId,
       maxMembers: 999,
       isPremium: userIsPremium,
+      points: (data['points'] as num?)?.toInt() ?? 0,
+      totalCookedCount: (data['totalCookedCount'] as num?)?.toInt() ?? 0,
+      totalRescuedIngredients:
+          (data['totalRescuedIngredients'] as num?)?.toInt() ?? 0,
       members: members,
     );
   }

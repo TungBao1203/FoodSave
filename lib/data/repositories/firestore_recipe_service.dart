@@ -40,6 +40,27 @@ class CookingCompletionResult {
   });
 }
 
+/// Một mục trong lịch sử các món gia đình đã nấu (từ `families/{familyId}/cooking_history`).
+class CookingHistoryItem {
+  final String id;
+  final String recipeTitle;
+  final String cookedByName;
+  final int servings;
+  final int pointsEarned;
+  final int rescuedIngredientsCount;
+  final DateTime cookedAt;
+
+  const CookingHistoryItem({
+    required this.id,
+    required this.recipeTitle,
+    required this.cookedByName,
+    required this.servings,
+    required this.pointsEarned,
+    required this.rescuedIngredientsCount,
+    required this.cookedAt,
+  });
+}
+
 /// Dịch vụ lưu trữ Cloud Firestore cho Màn hình 07 & 08:
 /// - `users/{uid}/saved_recipes/{recipeId}`: Công thức đã bookmark (kể cả món Gemini AI tạo)
 /// - `families/{familyId}/cooking_history/{docId}`: Lịch sử các món đã nấu
@@ -214,6 +235,43 @@ class FirestoreRecipeService {
         rescuedIngredientsCount: rescuedCount,
         savedToCloud: false,
       );
+    }
+  }
+
+  /// Đọc lịch sử các món gia đình đã nấu từ `families/{familyId}/cooking_history`.
+  Future<List<CookingHistoryItem>> loadFamilyCookingHistory(
+    String familyId,
+  ) async {
+    if (_currentUser == null || familyId.isEmpty) return const [];
+
+    try {
+      final snap = await _db
+          .collection('families')
+          .doc(familyId)
+          .collection('cooking_history')
+          .get();
+
+      final list = snap.docs.map((doc) {
+        final d = doc.data();
+        final ts = d['cookedAt'];
+        final cookedAt = ts is Timestamp ? ts.toDate() : DateTime.now();
+        return CookingHistoryItem(
+          id: doc.id,
+          recipeTitle: (d['recipeTitle'] as String?) ?? 'Món ăn gia đình',
+          cookedByName: (d['cookedByName'] as String?) ?? 'Thành viên',
+          servings: (d['servings'] as num?)?.toInt() ?? 2,
+          pointsEarned: (d['pointsEarned'] as num?)?.toInt() ?? 50,
+          rescuedIngredientsCount:
+              (d['rescuedIngredientsCount'] as num?)?.toInt() ?? 0,
+          cookedAt: cookedAt,
+        );
+      }).toList();
+
+      list.sort((a, b) => b.cookedAt.compareTo(a.cookedAt));
+      return list;
+    } catch (e) {
+      debugPrint('FirestoreRecipeService.loadFamilyCookingHistory error: $e');
+      return const [];
     }
   }
 

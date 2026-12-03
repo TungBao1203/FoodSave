@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/router/routes.dart';
 import '../../../data/models/family_member_model.dart';
+import '../../../data/repositories/firestore_recipe_service.dart';
 import '../../../features/auth/data/auth_service.dart';
 import '../../../shared/data/food_repository.dart';
 import '../../../shared/models/food_item.dart';
@@ -2259,53 +2260,101 @@ class _FamilyScreenState extends State<FamilyScreen> {
                         const Divider(height: 1),
                         const SizedBox(height: 12),
 
-                        // Hàng dưới: Avatar các thành viên (trái) & Số liệu (phải)
+                        // Hàng dưới: Avatar các thành viên (trái) & Số liệu THÀNH VIÊN • MÓN TRONG TỦ • ĐIỂM (phải)
                         Row(
                           children: [
-                            // Avatars thành viên
-                            SizedBox(
-                              height: 32,
-                              width: (group.members.length * 22.0) + 16,
-                              child: Stack(
-                                children: List.generate(group.members.length, (i) {
-                                  final m = group.members[i];
-                                  return Positioned(
-                                    left: i * 20.0,
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        border: Border.all(color: Colors.white, width: 2),
-                                      ),
-                                      child: CircleAvatar(
-                                        radius: 14,
-                                        backgroundColor: m.avatarBgColor,
-                                        child: Text(
-                                          m.avatarLetter,
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.bold,
-                                            color: AppColors.textPrimary,
+                            // Avatars thành viên (hiển thị tối đa 3 avatar + "+N" để không tràn dòng)
+                            Builder(
+                              builder: (_) {
+                                final visibleCount = group.members.length > 3
+                                    ? 3
+                                    : group.members.length;
+                                final extraCount =
+                                    group.members.length - visibleCount;
+                                final totalBubbles =
+                                    visibleCount + (extraCount > 0 ? 1 : 0);
+                                return SizedBox(
+                                  height: 32,
+                                  width: (totalBubbles * 20.0) + 14,
+                                  child: Stack(
+                                    children: [
+                                      ...List.generate(visibleCount, (i) {
+                                        final m = group.members[i];
+                                        return Positioned(
+                                          left: i * 18.0,
+                                          child: Container(
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: Colors.white,
+                                                width: 2,
+                                              ),
+                                            ),
+                                            child: CircleAvatar(
+                                              radius: 14,
+                                              backgroundColor: m.avatarBgColor,
+                                              child: Text(
+                                                m.avatarLetter,
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: AppColors.textPrimary,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      }),
+                                      if (extraCount > 0)
+                                        Positioned(
+                                          left: visibleCount * 18.0,
+                                          child: Container(
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: Colors.white,
+                                                width: 2,
+                                              ),
+                                            ),
+                                            child: CircleAvatar(
+                                              radius: 14,
+                                              backgroundColor:
+                                                  AppColors.primaryLight,
+                                              child: Text(
+                                                '+$extraCount',
+                                                style: const TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: AppColors.primary,
+                                                ),
+                                              ),
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                    ),
-                                  );
-                                }),
-                              ),
+                                    ],
+                                  ),
+                                );
+                              },
                             ),
                             const Spacer(),
 
-                            // Stats: THÀNH VIÊN • MÓN TRONG TỦ
+                            // Stats: THÀNH VIÊN • MÓN TRONG TỦ • ĐIỂM
                             Row(
                               children: [
                                 _buildStatNumber(
                                   '${group.members.length}',
                                   'THÀNH VIÊN',
                                 ),
-                                const SizedBox(width: 14),
+                                const SizedBox(width: 12),
                                 _buildStatNumber(
                                   '$fridgeCount',
                                   'MÓN TRONG TỦ',
+                                ),
+                                const SizedBox(width: 12),
+                                _buildStatNumber(
+                                  '${group.points}',
+                                  'ĐIỂM',
+                                  valueColor: AppColors.primary,
                                 ),
                               ],
                             ),
@@ -2916,6 +2965,10 @@ class _FamilyScreenState extends State<FamilyScreen> {
           // 6. KHU VỰC LƯU TRỮ • 3 (Ngăn đông, Ngăn mát, Tủ bếp — đồng bộ trực tiếp từ FoodRepository)
           const SizedBox(height: 22),
           _buildInventoryListsSection(),
+
+          // 7. THÀNH TÍCH GIA ĐÌNH (Tổng điểm, số món đã nấu & xem lịch sử nấu ăn từ Firestore)
+          const SizedBox(height: 16),
+          _buildFamilyAchievementCard(familyGroup),
           const SizedBox(height: 24),
         ],
       ),
@@ -3310,16 +3363,297 @@ class _FamilyScreenState extends State<FamilyScreen> {
     );
   }
 
-  Widget _buildStatNumber(String value, String label) {
+  Widget _buildFamilyAchievementCard(FamilyGroupModel familyGroup) {
+    return InkWell(
+      onTap: () => _showFamilyCookingHistorySheet(familyGroup),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.primaryContainer),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF3C7),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.emoji_events_rounded,
+                color: Color(0xFFD97706),
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Thành tích gia đình',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${familyGroup.points} điểm • ${familyGroup.totalCookedCount} món đã nấu • ${familyGroup.totalRescuedIngredients} nguyên liệu giải cứu',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 20,
+              color: AppColors.textMuted,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showFamilyCookingHistorySheet(FamilyGroupModel familyGroup) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.emoji_events_rounded,
+                      color: Color(0xFFD97706),
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Thành tích "${familyGroup.name}"',
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          '${familyGroup.points} điểm • ${familyGroup.totalCookedCount} món đã nấu',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              FutureBuilder<List<CookingHistoryItem>>(
+                future: FirestoreRecipeService()
+                    .loadFamilyCookingHistory(familyGroup.id),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 36),
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    );
+                  }
+                  final items = snapshot.data ?? const [];
+                  if (items.isEmpty) {
+                    return Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 28,
+                        horizontal: 16,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceVariant,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Column(
+                        children: [
+                          Icon(
+                            Icons.restaurant_menu_rounded,
+                            size: 32,
+                            color: AppColors.textMuted,
+                          ),
+                          SizedBox(height: 8),
+                          Text(
+                            'Chưa có lịch sử nấu ăn nào.\nHãy bấm "Đã nấu xong" ở công thức để tích điểm cho cả nhà!',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textSecondary,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+
+                  return ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.of(ctx).size.height * 0.5,
+                    ),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: items.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (_, i) {
+                        final h = items[i];
+                        final dt = h.cookedAt;
+                        final dateStr =
+                            '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year} • ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceVariant,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: AppColors.borderLight),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryLight,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Icon(
+                                  Icons.restaurant_rounded,
+                                  size: 18,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      h.recipeTitle,
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${h.cookedByName} • $dateStr',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryLight,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  '+${h.pointsEarned}đ',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatNumber(
+    String value,
+    String label, {
+    Color? valueColor,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.bold,
-            color: AppColors.textPrimary,
+            color: valueColor ?? AppColors.textPrimary,
           ),
         ),
         Text(

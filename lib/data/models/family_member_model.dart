@@ -93,6 +93,9 @@ class FamilyGroupModel {
   final String ownerId;
   final int maxMembers;
   final bool isPremium;
+  final int points;
+  final int totalCookedCount;
+  final int totalRescuedIngredients;
   final List<FamilyMemberModel> members;
 
   const FamilyGroupModel({
@@ -103,6 +106,9 @@ class FamilyGroupModel {
     this.ownerId = '',
     this.maxMembers = 999,
     this.isPremium = false,
+    this.points = 0,
+    this.totalCookedCount = 0,
+    this.totalRescuedIngredients = 0,
     required this.members,
   });
 
@@ -120,6 +126,9 @@ class FamilyGroupModel {
     String? ownerId,
     int? maxMembers,
     bool? isPremium,
+    int? points,
+    int? totalCookedCount,
+    int? totalRescuedIngredients,
     List<FamilyMemberModel>? members,
   }) {
     return FamilyGroupModel(
@@ -130,6 +139,10 @@ class FamilyGroupModel {
       ownerId: ownerId ?? this.ownerId,
       maxMembers: maxMembers ?? this.maxMembers,
       isPremium: isPremium ?? this.isPremium,
+      points: points ?? this.points,
+      totalCookedCount: totalCookedCount ?? this.totalCookedCount,
+      totalRescuedIngredients:
+          totalRescuedIngredients ?? this.totalRescuedIngredients,
       members: members ?? this.members,
     );
   }
