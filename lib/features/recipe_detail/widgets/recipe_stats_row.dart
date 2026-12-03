@@ -95,7 +95,9 @@ class RecipeStatsRow extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: servings > 1 ? Colors.white : Colors.transparent,
                       borderRadius: BorderRadius.circular(10),
-                      border: servings > 1 ? Border.all(color: AppColors.borderLight) : null,
+                      border: servings > 1
+                          ? Border.all(color: AppColors.borderLight)
+                          : null,
                     ),
                     child: Center(
                       child: Icon(
@@ -137,7 +139,9 @@ class RecipeStatsRow extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: servings < 12 ? Colors.white : Colors.transparent,
                       borderRadius: BorderRadius.circular(10),
-                      border: servings < 12 ? Border.all(color: AppColors.borderLight) : null,
+                      border: servings < 12
+                          ? Border.all(color: AppColors.borderLight)
+                          : null,
                     ),
                     child: Center(
                       child: Icon(

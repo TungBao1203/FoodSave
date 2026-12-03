@@ -1,4 +1,5 @@
 import 'package:go_router/go_router.dart';
+import '../../data/models/recipe_model.dart';
 
 import '../../features/add_food/presentation/add_food_screen.dart';
 import '../../features/add_food/presentation/manual_add_food_screen.dart';
@@ -70,8 +71,7 @@ GoRouter createRouter(AuthService auth) => GoRouter(
             builder: (_, __) => const ManualAddFoodScreen()),
         GoRoute(
             path: Routes.aiScan,
-            builder: (_, __) => const PlaceholderScreen(
-                title: 'Nhận diện thực phẩm', owner: 'Thành viên 2')),
+            builder: (_, __) => const ScannerEntryScreen()),
         GoRoute(
             path: Routes.aiResult,
             builder: (_, __) => const PlaceholderScreen(
@@ -80,8 +80,11 @@ GoRouter createRouter(AuthService auth) => GoRouter(
             path: Routes.premium, builder: (_, __) => const PremiumScreen()),
         GoRoute(
           path: Routes.recipeDetail,
-          builder: (_, state) =>
-              RecipeDetailScreen(recipeId: state.pathParameters['id'] ?? ''),
+          builder: (_, state) => RecipeDetailScreen(
+            recipeId: state.pathParameters['id'] ?? '',
+            initialRecipe:
+                state.extra is RecipeModel ? state.extra as RecipeModel : null,
+          ),
         ),
       ],
     );

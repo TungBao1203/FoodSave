@@ -1,0 +1,7 @@
+name = "foodsave-ai"
+main = "src/index.js"
+compatibility_date = "2026-12-02"
+
+[vars]
+FIREBASE_PROJECT_ID = "foodsave-58919"
+GEMINI_MODEL = "gemini-3.5-flash-lite"

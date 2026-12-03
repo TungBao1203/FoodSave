@@ -5,7 +5,7 @@ import '../../../data/models/recipe_model.dart';
 class IngredientItemWidget extends StatelessWidget {
   final RecipeIngredient ingredient;
   final bool isChecked;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   const IngredientItemWidget({
     super.key,
@@ -54,7 +54,9 @@ class IngredientItemWidget extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
-                  color: isChecked ? AppColors.textPrimary : AppColors.textSecondary,
+                  color: isChecked
+                      ? AppColors.textPrimary
+                      : AppColors.textSecondary,
                   decoration: isChecked ? null : null,
                 ),
               ),

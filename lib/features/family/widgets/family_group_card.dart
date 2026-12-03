@@ -212,7 +212,9 @@ class _FamilyGroupCardState extends State<FamilyGroupCard> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          _isExpanded ? 'Thu gọn danh sách' : 'Xem danh sách thành viên (${group.currentCount})',
+                          _isExpanded
+                              ? 'Thu gọn danh sách'
+                              : 'Xem danh sách thành viên (${group.currentCount})',
                           style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -237,14 +239,16 @@ class _FamilyGroupCardState extends State<FamilyGroupCard> {
 
           // 2. Danh sách thành viên mở rộng (Chỉ hiện khi _isExpanded == true)
           if (_isExpanded) ...[
-            const Divider(height: 1, thickness: 1, color: AppColors.borderLight),
+            const Divider(
+                height: 1, thickness: 1, color: AppColors.borderLight),
             ...List.generate(group.members.length, (index) {
               final member = group.members[index];
               return Column(
                 children: [
                   MemberListTile(
                     member: member,
-                    onDelete: () => widget.onDeleteMember(member.id, member.name),
+                    onDelete: () =>
+                        widget.onDeleteMember(member.id, member.name),
                   ),
                   if (index < group.members.length - 1)
                     const Padding(

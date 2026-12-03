@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../recipe_detail/services/food_availability.dart';
+import 'package:provider/provider.dart';
+import 'package:go_router/go_router.dart';
+import '../../../shared/data/food_repository.dart' as shared;
+import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/routes/app_routes.dart';
 import '../../../data/models/recipe_model.dart';
 import '../../../shared/widgets/app_leaf_logo.dart';
-import '../../../shared/widgets/app_bottom_nav_bar.dart';
 import '../viewmodels/suggestions_viewmodel.dart';
 import '../widgets/ai_priority_banner.dart';
 import '../widgets/ai_chef_modal.dart';
@@ -24,7 +27,9 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
   @override
   void initState() {
     super.initState();
-    _viewModel = SuggestionsViewModel();
+    _viewModel = SuggestionsViewModel(
+      foodRepository: context.read<shared.FoodRepository>(),
+    );
     _viewModel.loadData();
   }
 
@@ -32,24 +37,6 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
   void dispose() {
     _viewModel.dispose();
     super.dispose();
-  }
-
-  void _onBottomNavTapped(int index) {
-    if (index == 2) return; // already here
-    if (index == 3) {
-      Navigator.pushReplacementNamed(context, AppRoutes.family);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            index == 0
-                ? 'Màn hình Trang chủ do Thành viên 1 phụ trách'
-                : 'Màn hình Tủ lạnh do Thành viên 2 phụ trách',
-          ),
-          duration: const Duration(seconds: 1),
-        ),
-      );
-    }
   }
 
   // Mở AI Chef Studio để người dùng tùy chọn nguyên liệu và phong cách ẩm thực
@@ -75,11 +62,7 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
     );
 
     if (aiRecipe != null && mounted) {
-      await Navigator.pushNamed(
-        context,
-        AppRoutes.recipeDetail,
-        arguments: aiRecipe, // Truyền trực tiếp món AI vừa tạo sang Màn hình 08
-      );
+      await context.push(Routes.recipe(aiRecipe.id), extra: aiRecipe);
       if (mounted) {
         _viewModel.refreshSuggestions();
       }
@@ -128,7 +111,8 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
                     child: Text(
                       'Bạn chưa lưu công thức nào.\nHãy bấm vào biểu tượng bookmark ở góc trên để lưu nhé!',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.textSecondary, height: 1.4),
+                      style: TextStyle(
+                          color: AppColors.textSecondary, height: 1.4),
                     ),
                   ),
                 )
@@ -143,11 +127,8 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
                         recipe: item,
                         onTap: () async {
                           Navigator.pop(ctx);
-                          await Navigator.pushNamed(
-                            context,
-                            AppRoutes.recipeDetail,
-                            arguments: item,
-                          );
+                          await context.push(Routes.recipe(item.id),
+                              extra: item);
                           if (mounted) {
                             _viewModel.refreshSuggestions();
                           }
@@ -168,6 +149,8 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
     return AnimatedBuilder(
       animation: _viewModel,
       builder: (context, _) {
+        final availableFoods = context.watch<shared.FoodRepository>().items;
+
         return Scaffold(
           appBar: AppBar(
             leading: const Padding(
@@ -192,7 +175,8 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
                   onRefresh: _viewModel.refreshSuggestions,
                   child: SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -207,14 +191,14 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
                         // 2. THẺ MÓN NỔI BẬT: Nằm ngay sau bộ lọc, rất hút mắt
                         if (_viewModel.featuredRecipe != null)
                           FeaturedRecipeCard(
-                            recipe: _viewModel.featuredRecipe!,
+                            recipe: FoodAvailability.match(
+                              _viewModel.featuredRecipe!,
+                              availableFoods,
+                            ),
                             activeFilter: _viewModel.selectedFilter,
                             onTap: () {
-                              Navigator.pushNamed(
-                                context,
-                                AppRoutes.recipeDetail,
-                                arguments: _viewModel.featuredRecipe!.id,
-                              );
+                              context.push(
+                                  Routes.recipe(_viewModel.featuredRecipe!.id));
                             },
                           ),
                         const SizedBox(height: 14),
@@ -242,7 +226,8 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
                               onTap: _viewModel.refreshSuggestions,
                               borderRadius: BorderRadius.circular(8),
                               child: const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                padding: EdgeInsets.symmetric(
+                                    horizontal: 4, vertical: 2),
                                 child: Row(
                                   children: [
                                     Icon(
@@ -283,17 +268,15 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
                             itemCount: _viewModel.suggestedRecipes.length,
-                            separatorBuilder: (_, __) => const SizedBox(height: 10),
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 10),
                             itemBuilder: (context, index) {
                               final recipe = _viewModel.suggestedRecipes[index];
                               return RecipeTileCard(
-                                recipe: recipe,
+                                recipe: FoodAvailability.match(
+                                    recipe, availableFoods),
                                 onTap: () {
-                                  Navigator.pushNamed(
-                                    context,
-                                    AppRoutes.recipeDetail,
-                                    arguments: recipe.id,
-                                  );
+                                  context.push(Routes.recipe(recipe.id));
                                 },
                               );
                             },
@@ -303,10 +286,6 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
                     ),
                   ),
                 ),
-          bottomNavigationBar: AppBottomNavBar(
-            currentIndex: 2, // "Món AI"
-            onTap: _onBottomNavTapped,
-          ),
         );
       },
     );

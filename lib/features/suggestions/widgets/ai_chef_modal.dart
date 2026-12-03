@@ -95,7 +95,8 @@ class _AiChefModalState extends State<AiChefModal> {
 
     Future.delayed(const Duration(milliseconds: 700), () {
       if (mounted && _isLoading) {
-        setState(() => _loadingStep = 'Đang cân bằng hương vị & các bước nấu...');
+        setState(
+            () => _loadingStep = 'Đang cân bằng hương vị & các bước nấu...');
       }
     });
 
@@ -222,13 +223,15 @@ class _AiChefModalState extends State<AiChefModal> {
                     ),
                     Text(
                       'Chọn nguyên liệu bạn muốn ưu tiên nấu:',
-                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                      style: TextStyle(
+                          fontSize: 12, color: AppColors.textSecondary),
                     ),
                   ],
                 ),
               ),
               IconButton(
-                icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary),
+                icon: const Icon(Icons.close_rounded,
+                    color: AppColors.textSecondary),
                 onPressed: () => Navigator.pop(context),
               ),
             ],
@@ -285,19 +288,25 @@ class _AiChefModalState extends State<AiChefModal> {
             runSpacing: 10,
             children: widget.fridgeFoods.map((food) {
               final isSelected = _selectedFoodIds.contains(food.id);
-              final isExpiring = food.isExpiringSoon || food.daysUntilExpiry <= 2;
+              final isExpiring =
+                  food.isExpiringSoon || food.daysUntilExpiry <= 2;
 
               return InkWell(
                 onTap: () => _toggleFood(food.id),
                 borderRadius: BorderRadius.circular(14),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 150),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
-                    color: isSelected ? AppColors.primaryLight : Colors.grey.shade50,
+                    color: isSelected
+                        ? AppColors.primaryLight
+                        : Colors.grey.shade50,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: isSelected ? AppColors.primary : AppColors.borderLight,
+                      color: isSelected
+                          ? AppColors.primary
+                          : AppColors.borderLight,
                       width: isSelected ? 1.8 : 1,
                     ),
                     boxShadow: isSelected
@@ -335,8 +344,11 @@ class _AiChefModalState extends State<AiChefModal> {
                         '${food.name} (${food.daysUntilExpiry} ngày)',
                         style: TextStyle(
                           fontSize: 13,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                          color: isSelected ? AppColors.primary : AppColors.textPrimary,
+                          fontWeight:
+                              isSelected ? FontWeight.bold : FontWeight.w500,
+                          color: isSelected
+                              ? AppColors.primary
+                              : AppColors.textPrimary,
                         ),
                       ),
                     ],
@@ -369,12 +381,15 @@ class _AiChefModalState extends State<AiChefModal> {
                 borderRadius: BorderRadius.circular(14),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 150),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                   decoration: BoxDecoration(
                     color: isSelected ? AppColors.primary : Colors.grey.shade50,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: isSelected ? AppColors.primary : AppColors.borderLight,
+                      color: isSelected
+                          ? AppColors.primary
+                          : AppColors.borderLight,
                       width: isSelected ? 1.8 : 1,
                     ),
                     boxShadow: isSelected
@@ -391,7 +406,8 @@ class _AiChefModalState extends State<AiChefModal> {
                     style,
                     style: TextStyle(
                       fontSize: 13,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                      fontWeight:
+                          isSelected ? FontWeight.bold : FontWeight.w500,
                       color: isSelected ? Colors.white : AppColors.textPrimary,
                     ),
                   ),

@@ -1,0 +1,16 @@
+{
+  "name": "foodsave-ai-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "jose": "^6.2.19"
+  },
+  "devDependencies": {
+    "wrangler": "^4.170.0"
+  }
+}

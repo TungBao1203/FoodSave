@@ -1,10 +1,11 @@
+import '../../../shared/data/food_repository.dart';
+import 'package:provider/provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../data/models/family_member_model.dart';
 import '../../../shared/widgets/app_leaf_logo.dart';
-import '../../../shared/widgets/app_bottom_nav_bar.dart';
 import '../viewmodels/family_viewmodel.dart';
 import '../widgets/family_settings_sheet.dart';
 
@@ -32,24 +33,6 @@ class _FamilyScreenState extends State<FamilyScreen> {
   void dispose() {
     _viewModel.dispose();
     super.dispose();
-  }
-
-  void _onBottomNavTapped(int index) {
-    if (index == 3) return; // đang ở màn gia đình
-    if (index == 2) {
-      Navigator.pushReplacementNamed(context, AppRoutes.suggestions);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            index == 0
-                ? 'Màn hình Trang chủ do Thành viên 1 phụ trách'
-                : 'Màn hình Tủ lạnh do Thành viên 2 phụ trách',
-          ),
-          duration: const Duration(seconds: 1),
-        ),
-      );
-    }
   }
 
   // 1. Mở BottomSheet Cài đặt (Thông tin cá nhân, Đăng ký Food Save Premium, Rời nhóm)
@@ -104,12 +87,14 @@ class _FamilyScreenState extends State<FamilyScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          final selectedGroup = groups.firstWhere((g) => g['id'] == selectedGroupId);
+          final selectedGroup =
+              groups.firstWhere((g) => g['id'] == selectedGroupId);
           final groupName = selectedGroup['name'] as String;
           final isOwnerOfGroup = selectedGroup['isOwner'] as bool;
 
           return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
             title: Row(
               children: [
                 Container(
@@ -118,7 +103,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                     color: AppColors.danger.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: const Icon(Icons.logout_rounded, color: AppColors.danger, size: 20),
+                  child: const Icon(Icons.logout_rounded,
+                      color: AppColors.danger, size: 20),
                 ),
                 const SizedBox(width: 10),
                 const Text(
@@ -134,7 +120,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 children: [
                   const Text(
                     'Chọn nhóm gia đình mà bạn muốn rời khỏi tủ lạnh dùng chung:',
-                    style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                    style:
+                        TextStyle(fontSize: 13, color: AppColors.textSecondary),
                   ),
                   const SizedBox(height: 14),
                   ...groups.map((g) {
@@ -148,7 +135,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                       borderRadius: BorderRadius.circular(12),
                       child: Container(
                         margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
                         decoration: BoxDecoration(
                           color: isSelected
                               ? AppColors.primaryLight
@@ -188,12 +176,14 @@ class _FamilyScreenState extends State<FamilyScreen> {
                                       ),
                                       const SizedBox(width: 6),
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 6, vertical: 2),
                                         decoration: BoxDecoration(
                                           color: (g['isOwner'] as bool)
                                               ? const Color(0xFFFEF3C7)
                                               : const Color(0xFFE8F5E9),
-                                          borderRadius: BorderRadius.circular(6),
+                                          borderRadius:
+                                              BorderRadius.circular(6),
                                         ),
                                         child: Text(
                                           g['role'] as String,
@@ -211,7 +201,9 @@ class _FamilyScreenState extends State<FamilyScreen> {
                                   const SizedBox(height: 2),
                                   Text(
                                     g['members'] as String,
-                                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                    style: const TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textSecondary),
                                   ),
                                 ],
                               ),
@@ -232,14 +224,18 @@ class _FamilyScreenState extends State<FamilyScreen> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.info_outline_rounded, size: 16, color: Color(0xFFD97706)),
+                        const Icon(Icons.info_outline_rounded,
+                            size: 16, color: Color(0xFFD97706)),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             isOwnerOfGroup
                                 ? 'Bạn là Chủ hộ nhóm "$groupName". Rời nhóm chỉ rút tài khoản bạn ra khỏi nhóm, các thành viên khác vẫn giữ nguyên và sử dụng bình thường (nhóm không bị xóa).'
                                 : 'Bạn sẽ không còn truy cập tủ lạnh dùng chung của nhóm "$groupName" sau khi rời.',
-                            style: const TextStyle(fontSize: 11.5, color: Color(0xFF92400E), height: 1.35),
+                            style: const TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFF92400E),
+                                height: 1.35),
                           ),
                         ),
                       ],
@@ -251,7 +247,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
+                child: const Text('Hủy',
+                    style: TextStyle(color: AppColors.textMuted)),
               ),
               ElevatedButton(
                 onPressed: () async {
@@ -263,7 +260,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text('Bạn đã rời khỏi nhóm "$groupName" thành công!'),
+                        content: Text(
+                            'Bạn đã rời khỏi nhóm "$groupName" thành công!'),
                         behavior: SnackBarBehavior.floating,
                       ),
                     );
@@ -272,7 +270,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.danger,
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
                 ),
                 child: const Text('Rời nhóm'),
               ),
@@ -302,7 +301,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: Row(
             children: [
               Container(
@@ -311,7 +311,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                   color: AppColors.primaryLight,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.edit_outlined, color: AppColors.primary, size: 20),
+                child: const Icon(Icons.edit_outlined,
+                    color: AppColors.primary, size: 20),
               ),
               const SizedBox(width: 10),
               const Text(
@@ -353,7 +354,10 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 const SizedBox(height: 12),
                 const Text(
                   'Gợi ý tên nhanh:',
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
+                  style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                      fontWeight: FontWeight.w500),
                 ),
                 const SizedBox(height: 6),
                 Wrap(
@@ -371,20 +375,28 @@ class _FamilyScreenState extends State<FamilyScreen> {
                       },
                       borderRadius: BorderRadius.circular(12),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 5),
                         decoration: BoxDecoration(
-                          color: isCurrent ? AppColors.primaryLight : AppColors.surfaceVariant,
+                          color: isCurrent
+                              ? AppColors.primaryLight
+                              : AppColors.surfaceVariant,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: isCurrent ? AppColors.primary : AppColors.borderLight,
+                            color: isCurrent
+                                ? AppColors.primary
+                                : AppColors.borderLight,
                           ),
                         ),
                         child: Text(
                           sug,
                           style: TextStyle(
                             fontSize: 12,
-                            fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
-                            color: isCurrent ? AppColors.primary : AppColors.textPrimary,
+                            fontWeight:
+                                isCurrent ? FontWeight.bold : FontWeight.normal,
+                            color: isCurrent
+                                ? AppColors.primary
+                                : AppColors.textPrimary,
                           ),
                         ),
                       ),
@@ -433,7 +445,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
           children: [
             Icon(Icons.location_on_outlined, color: AppColors.primary),
             SizedBox(width: 8),
-            Text('Tham gia nhóm', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+            Text('Tham gia nhóm',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
           ],
         ),
         content: Column(
@@ -452,7 +465,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
               decoration: const InputDecoration(
                 labelText: 'Mã nhóm (Ví dụ: U4RGDP)',
                 prefixIcon: Icon(Icons.vpn_key_outlined),
-                border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(12))),
               ),
             ),
           ],
@@ -460,7 +474,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
+            child:
+                const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
           ),
           ElevatedButton(
             onPressed: () {
@@ -478,7 +493,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
             ),
             child: const Text('Tham gia'),
           ),
@@ -521,69 +537,78 @@ class _FamilyScreenState extends State<FamilyScreen> {
               style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 16),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(Icons.vpn_key_rounded, color: AppColors.primary, size: 22),
-              ),
-              title: const Text(
-                'Mã mời: U4RGDP (6 ký tự)',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-              ),
-              subtitle: const Text(
-                'Sao chép mã 6 ký tự để người thân nhập khi tham gia',
-                style: TextStyle(fontSize: 12.5),
-              ),
-              trailing: IconButton(
-                icon: const Icon(Icons.copy_rounded, color: AppColors.primary, size: 20),
-                tooltip: 'Sao chép mã',
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  Clipboard.setData(const ClipboardData(text: _groupInviteCode));
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Đã sao chép mã mời: $_groupInviteCode (6 ký tự)!'),
-                      duration: Duration(seconds: 2),
-                      behavior: SnackBarBehavior.floating,
+            Material(
+                color: Colors.transparent,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryLight,
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                  );
-                },
-              ),
-              onTap: () {
-                Navigator.pop(ctx);
-                _showInviteCodeDialog(familyGroup);
-              },
-            ),
+                    child: const Icon(Icons.vpn_key_rounded,
+                        color: AppColors.primary, size: 22),
+                  ),
+                  title: const Text(
+                    'Mã mời: U4RGDP (6 ký tự)',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                  ),
+                  subtitle: const Text(
+                    'Sao chép mã 6 ký tự để người thân nhập khi tham gia',
+                    style: TextStyle(fontSize: 12.5),
+                  ),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.copy_rounded,
+                        color: AppColors.primary, size: 20),
+                    tooltip: 'Sao chép mã',
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      Clipboard.setData(
+                          const ClipboardData(text: _groupInviteCode));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                              'Đã sao chép mã mời: $_groupInviteCode (6 ký tự)!'),
+                          duration: Duration(seconds: 2),
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    },
+                  ),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showInviteCodeDialog(familyGroup);
+                  },
+                )),
             const Divider(height: 24),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(Icons.mail_outline_rounded, color: AppColors.primary, size: 22),
-              ),
-              title: const Text(
-                'Mời bằng Gmail (gmail.com)',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-              ),
-              subtitle: const Text(
-                'Gửi lời mời trực tiếp đến tài khoản Google / Gmail',
-                style: TextStyle(fontSize: 12.5),
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () {
-                Navigator.pop(ctx);
-                _showGmailInviteDialog(familyGroup);
-              },
-            ),
+            Material(
+                color: Colors.transparent,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryLight,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.mail_outline_rounded,
+                        color: AppColors.primary, size: 22),
+                  ),
+                  title: const Text(
+                    'Mời bằng Gmail (gmail.com)',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                  ),
+                  subtitle: const Text(
+                    'Gửi lời mời trực tiếp đến tài khoản Google / Gmail',
+                    style: TextStyle(fontSize: 12.5),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    _showGmailInviteDialog(familyGroup);
+                  },
+                )),
           ],
         ),
       ),
@@ -604,7 +629,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 color: AppColors.primaryLight,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(Icons.vpn_key_rounded, color: AppColors.primary, size: 20),
+              child: const Icon(Icons.vpn_key_rounded,
+                  color: AppColors.primary, size: 20),
             ),
             const SizedBox(width: 10),
             const Text(
@@ -619,7 +645,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
           children: [
             Text(
               'Chia sẻ mã 6 ký tự dưới đây để người thân tham gia nhóm "${familyGroup.name}":',
-              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              style:
+                  const TextStyle(fontSize: 13, color: AppColors.textSecondary),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 18),
@@ -629,7 +656,9 @@ class _FamilyScreenState extends State<FamilyScreen> {
               decoration: BoxDecoration(
                 color: AppColors.surfaceVariant,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.primary.withValues(alpha: 0.3), width: 1.5),
+                border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.3),
+                    width: 1.5),
               ),
               child: const Center(
                 child: Text(
@@ -677,7 +706,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
             ),
           ),
         ],
@@ -789,7 +819,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: Row(
             children: [
               Container(
@@ -798,7 +829,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                   color: AppColors.primaryLight,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.mail_outline_rounded, color: AppColors.primary, size: 20),
+                child: const Icon(Icons.mail_outline_rounded,
+                    color: AppColors.primary, size: 20),
               ),
               const SizedBox(width: 10),
               const Text(
@@ -823,16 +855,20 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 decoration: InputDecoration(
                   labelText: 'Địa chỉ Gmail',
                   hintText: 'vidu@gmail.com',
-                  prefixIcon: const Icon(Icons.mail_outline_rounded, color: AppColors.primary),
+                  prefixIcon: const Icon(Icons.mail_outline_rounded,
+                      color: AppColors.primary),
                   errorText: errorMessage,
                   border: const OutlineInputBorder(
                     borderRadius: BorderRadius.all(Radius.circular(12)),
                   ),
-                  suffixIcon: emailController.text.isNotEmpty && !emailController.text.contains('@')
+                  suffixIcon: emailController.text.isNotEmpty &&
+                          !emailController.text.contains('@')
                       ? TextButton(
                           onPressed: () {
-                            emailController.text = '${emailController.text.trim()}@gmail.com';
-                            emailController.selection = TextSelection.fromPosition(
+                            emailController.text =
+                                '${emailController.text.trim()}@gmail.com';
+                            emailController.selection =
+                                TextSelection.fromPosition(
                               TextPosition(offset: emailController.text.length),
                             );
                             setDialogState(() {
@@ -841,7 +877,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                           },
                           child: const Text(
                             '+ @gmail.com',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                            style: TextStyle(
+                                fontSize: 11, fontWeight: FontWeight.bold),
                           ),
                         )
                       : null,
@@ -893,7 +930,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
               ),
               child: const Text('Gửi lời mời'),
             ),
@@ -943,7 +981,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Xác nhận xóa'),
-        content: Text('Bạn có chắc chắn muốn xóa $memberName khỏi nhóm gia đình?'),
+        content:
+            Text('Bạn có chắc chắn muốn xóa $memberName khỏi nhóm gia đình?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -976,7 +1015,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 color: AppColors.danger.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(Icons.delete_forever_rounded, color: AppColors.danger, size: 20),
+              child: const Icon(Icons.delete_forever_rounded,
+                  color: AppColors.danger, size: 20),
             ),
             const SizedBox(width: 10),
             const Text(
@@ -991,19 +1031,22 @@ class _FamilyScreenState extends State<FamilyScreen> {
           children: [
             Text(
               'Bạn là Chủ hộ của nhóm "${familyGroup.name}". Bạn có chắc chắn muốn xóa nhóm này không?',
-              style: const TextStyle(fontSize: 13.5, color: AppColors.textPrimary, height: 1.4),
+              style: const TextStyle(
+                  fontSize: 13.5, color: AppColors.textPrimary, height: 1.4),
             ),
             const SizedBox(height: 10),
             const Text(
               'Toàn bộ dữ liệu tủ lạnh dùng chung và các liên kết thành viên sẽ bị giải tán vĩnh viễn. Hành động này không thể hoàn tác.',
-              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.35),
+              style: TextStyle(
+                  fontSize: 12.5, color: AppColors.textSecondary, height: 1.35),
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
+            child:
+                const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -1013,7 +1056,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('Đã xóa nhóm "${familyGroup.name}" thành công!'),
+                    content:
+                        Text('Đã xóa nhóm "${familyGroup.name}" thành công!'),
                     behavior: SnackBarBehavior.floating,
                   ),
                 );
@@ -1022,7 +1066,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.danger,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
             ),
             child: const Text('Xóa nhóm'),
           ),
@@ -1050,7 +1095,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 color: AppColors.danger.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(Icons.logout_rounded, color: AppColors.danger, size: 20),
+              child: const Icon(Icons.logout_rounded,
+                  color: AppColors.danger, size: 20),
             ),
             const SizedBox(width: 10),
             const Text(
@@ -1065,19 +1111,22 @@ class _FamilyScreenState extends State<FamilyScreen> {
           children: [
             Text(
               'Bạn có chắc chắn muốn rời nhóm "${familyGroup.name}"?',
-              style: const TextStyle(fontSize: 13.5, color: AppColors.textPrimary, height: 1.4),
+              style: const TextStyle(
+                  fontSize: 13.5, color: AppColors.textPrimary, height: 1.4),
             ),
             const SizedBox(height: 10),
             const Text(
               'Bạn sẽ không còn quyền truy cập vào danh sách thực phẩm trong tủ lạnh dùng chung của gia đình này nữa.',
-              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.35),
+              style: TextStyle(
+                  fontSize: 12.5, color: AppColors.textSecondary, height: 1.35),
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
+            child:
+                const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -1087,7 +1136,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('Bạn đã rời khỏi nhóm "${familyGroup.name}"!'),
+                    content:
+                        Text('Bạn đã rời khỏi nhóm "${familyGroup.name}"!'),
                     behavior: SnackBarBehavior.floating,
                   ),
                 );
@@ -1096,7 +1146,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.danger,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
             ),
             child: const Text('Rời nhóm'),
           ),
@@ -1126,7 +1177,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
           appBar: AppBar(
             leading: _isDetailView
                 ? IconButton(
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+                    icon:
+                        const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
                     onPressed: () => setState(() => _isDetailView = false),
                   )
                 : const Padding(
@@ -1143,7 +1195,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                     onPressed: () => _showRenameDialog(familyGroup),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.delete_outline_rounded, size: 22, color: AppColors.danger),
+                    icon: const Icon(Icons.delete_outline_rounded,
+                        size: 22, color: AppColors.danger),
                     tooltip: isOwner ? 'Xóa nhóm' : 'Rời nhóm',
                     onPressed: () {
                       if (isOwner) {
@@ -1177,10 +1230,6 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 : _isDetailView
                     ? _buildLocationDetailView(familyGroup)
                     : _buildLocationsListView(familyGroup),
-          ),
-          bottomNavigationBar: AppBottomNavBar(
-            currentIndex: 3, // "Gia đình"
-            onTap: _onBottomNavTapped,
           ),
         );
       },
@@ -1361,14 +1410,16 @@ class _FamilyScreenState extends State<FamilyScreen> {
                         height: 32,
                         width: (familyGroup.members.length * 22.0) + 16,
                         child: Stack(
-                          children: List.generate(familyGroup.members.length, (i) {
+                          children:
+                              List.generate(familyGroup.members.length, (i) {
                             final m = familyGroup.members[i];
                             return Positioned(
                               left: i * 20.0,
                               child: Container(
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  border: Border.all(color: Colors.white, width: 2),
+                                  border:
+                                      Border.all(color: Colors.white, width: 2),
                                 ),
                                 child: CircleAvatar(
                                   radius: 14,
@@ -1397,9 +1448,13 @@ class _FamilyScreenState extends State<FamilyScreen> {
                             'THÀNH VIÊN',
                           ),
                           const SizedBox(width: 14),
-                          _buildStatNumber(
-                            '8',
-                            'MÓN TRONG TỦ',
+                          Consumer<FoodRepository>(
+                            builder: (context, foodRepo, child) {
+                              return _buildStatNumber(
+                                '${foodRepo.total}',
+                                'MÓN TRONG TỦ',
+                              );
+                            },
                           ),
                         ],
                       ),
@@ -1594,10 +1649,12 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 // Nút copy mã
                 InkWell(
                   onTap: () {
-                    Clipboard.setData(const ClipboardData(text: _groupInviteCode));
+                    Clipboard.setData(
+                        const ClipboardData(text: _groupInviteCode));
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Đã sao chép mã nhóm: $_groupInviteCode!'),
+                        content:
+                            Text('Đã sao chép mã nhóm: $_groupInviteCode!'),
                         duration: Duration(seconds: 1),
                         behavior: SnackBarBehavior.floating,
                       ),
@@ -1635,7 +1692,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 onTap: () => _showInviteBottomSheet(familyGroup),
                 borderRadius: BorderRadius.circular(20),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
                     color: AppColors.primaryLight,
                     borderRadius: BorderRadius.circular(20),
@@ -1706,7 +1764,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                   ],
                   const Spacer(),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
                       color: member.isOwner
                           ? AppColors.primaryLight
@@ -1734,7 +1793,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                       ),
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
-                      onPressed: () => _confirmDeleteMember(member.id, member.name),
+                      onPressed: () =>
+                          _confirmDeleteMember(member.id, member.name),
                     ),
                   ],
                 ],

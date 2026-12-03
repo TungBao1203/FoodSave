@@ -1,6 +1,10 @@
+import '../../../data/repositories/firestore_family_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import '../../../data/models/recipe_model.dart';
+import '../../../data/repositories/recipe_repository.dart';
+import '../../recipe_detail/services/food_availability.dart';
 
 import '../../../core/app_colors.dart';
 import '../../../core/router/routes.dart';
@@ -64,7 +68,7 @@ class HomeScreen extends StatelessWidget {
                 Expanded(
                   child: InfoCard(
                     label: 'món sắp hết hạn',
-                    value: '${repo.needAttention.length}',
+                    value: '${repo.expiringSoon.length}',
                     icon: Icons.schedule_rounded,
                     color: AppColors.warning,
                     background: AppColors.warningSoft,
@@ -90,7 +94,7 @@ class HomeScreen extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             _RecipeCard(
-              onTap: () => context.push(Routes.recipe('thit-sot-ca-chua')),
+              onTap: () => context.push(Routes.recipe('thit_sot_ca_chua')),
             ),
           ],
         ),
@@ -227,44 +231,55 @@ class _FamilyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // TODO: nối với dữ liệu gia đình khi Thành viên 3 làm xong màn Gia đình.
-    return AppCard(
-      child: Row(
-        children: [
-          SizedBox(
-            width: 56,
-            height: 36,
-            child: Stack(
-              children: const [
-                Positioned(left: 0, child: _Avatar('M')),
-                Positioned(left: 22, child: _Avatar('A', soft: true)),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '2/2 thành viên',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textDark,
-                  ),
+    return FutureBuilder(
+      future: FirestoreFamilyRepository().getFamilyGroup(),
+      builder: (context, snapshot) {
+        final group = snapshot.data;
+        final memberCount = group?.members.length ?? 0;
+        final maxMembers = group?.maxMembers ?? 2;
+
+        return AppCard(
+          child: Row(
+            children: [
+              const Icon(
+                Icons.groups_rounded,
+                size: 35,
+                color: AppColors.primary,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      snapshot.hasError
+                          ? 'Chưa tải được thành viên'
+                          : '$memberCount/$maxMembers thành viên',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    const Text(
+                      'Cả nhà đang dùng chung tủ lạnh',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
                 ),
-                SizedBox(height: 2),
-                Text(
-                  'Cả nhà đang dùng chung tủ lạnh',
-                  style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-                ),
-              ],
-            ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.textMuted,
+              ),
+            ],
           ),
-          const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -298,17 +313,28 @@ class _Avatar extends StatelessWidget {
 
 class _RecipeCard extends StatelessWidget {
   final VoidCallback onTap;
+
   const _RecipeCard({required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    // TODO: thay bằng gợi ý thật từ màn Món AI. Ảnh: dùng Image.asset khi có.
-    return AppCard(
-      onTap: onTap,
-      padding: const EdgeInsets.all(10),
-      child: Row(
-        children: [
-          Stack(
+    final foods = context.watch<FoodRepository>().items;
+
+    return FutureBuilder<RecipeModel?>(
+      future: RecipeRepository().getRecipeById('thit_sot_ca_chua'),
+      builder: (context, snapshot) {
+        final recipe = snapshot.data;
+
+        if (recipe == null) {
+          return const SizedBox.shrink();
+        }
+
+        final matched = FoodAvailability.match(recipe, foods);
+
+        return AppCard(
+          onTap: onTap,
+          padding: const EdgeInsets.all(10),
+          child: Row(
             children: [
               Container(
                 width: 96,
@@ -317,55 +343,47 @@ class _RecipeCard extends StatelessWidget {
                   color: AppColors.primarySoft,
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(Icons.ramen_dining_rounded,
-                    size: 40, color: AppColors.primary),
-              ),
-              Positioned(
-                left: 6,
-                bottom: 6,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Text(
-                    'Còn 3 nguyên liệu',
-                    style: TextStyle(
-                      fontSize: 8.5,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
+                child: const Icon(
+                  Icons.ramen_dining_rounded,
+                  size: 40,
+                  color: AppColors.primary,
                 ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      matched.title,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${matched.cookTimeMinutes} phút · '
+                      '${matched.difficulty} · '
+                      'Có ${matched.availableIngredientsCount}/'
+                      '${matched.totalIngredientsCount} nguyên liệu',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.textMuted,
               ),
             ],
           ),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Thịt sốt cà chua',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textDark,
-                  ),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  '25 phút · Dễ · Có 4/5 nguyên liệu',
-                  style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-                ),
-              ],
-            ),
-          ),
-          const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
-        ],
-      ),
+        );
+      },
     );
   }
 }

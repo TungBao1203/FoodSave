@@ -1,0 +1,92 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isFamilyMember(familyId) {
+      return signedIn()
+        && exists(
+          /databases/$(database)/documents/families/$(familyId)
+        )
+        && request.auth.uid in get(
+          /databases/$(database)/documents/families/$(familyId)
+        ).data.memberIds;
+    }
+
+    function validFood(data) {
+      return data.keys().hasAll([
+          'name', 'category', 'quantity', 'unit',
+          'expiryDate', 'storageLocation',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'category', 'quantity', 'unit',
+          'daysUntilExpiry', 'isExpiringSoon',
+          'expiryDate', 'addedDate', 'imageUrl',
+          'notes', 'storageLocation',
+          'createdAt', 'updatedAt'
+        ])
+        && data.name is string
+        && data.name.size() > 0
+        && data.name.size() <= 120
+        && data.category is string
+        && data.category.size() <= 80
+        && data.quantity is number
+        && data.quantity > 0
+        && data.unit is string
+        && data.unit.size() > 0
+        && data.unit.size() <= 30
+        && data.storageLocation in [
+          'fridge', 'freezer', 'pantry'
+        ]
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /families/{familyId}/foods/{foodId} {
+      allow read: if isFamilyMember(familyId);
+
+      allow create: if isFamilyMember(familyId)
+        && validFood(request.resource.data);
+
+      allow update: if isFamilyMember(familyId)
+        && validFood(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if isFamilyMember(familyId);
+
+      match /checks/{checkId} {
+        allow read: if isFamilyMember(familyId);
+
+        allow create: if isFamilyMember(familyId)
+          && exists(
+            /databases/$(database)/documents/families/$(familyId)/foods/$(foodId)
+          )
+          && request.resource.data.keys().hasOnly([
+            'foodId', 'checkedAt', 'resultSummary',
+            'visibleChanges', 'createdAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'foodId', 'checkedAt', 'visibleChanges', 'createdAt'
+          ])
+          && request.resource.data.foodId == foodId
+          && request.resource.data.checkedAt is string
+          && request.resource.data.visibleChanges is list
+          && request.resource.data.visibleChanges.size() <= 8
+          && request.resource.data.createdAt is timestamp;
+
+        allow update: if false;
+        allow delete: if isFamilyMember(familyId);
+      }
+    }
+
+    // Bản Rules kiểm thử riêng: không cấp quyền cho phần khác.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

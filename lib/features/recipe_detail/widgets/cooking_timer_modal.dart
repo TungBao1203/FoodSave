@@ -49,10 +49,13 @@ class _CookingTimerModalState extends State<CookingTimerModal> {
     _selectedSeconds = 0;
 
     _hoursController = FixedExtentScrollController(initialItem: _selectedHours);
-    _minutesController = FixedExtentScrollController(initialItem: _selectedMinutes);
-    _secondsController = FixedExtentScrollController(initialItem: _selectedSeconds);
+    _minutesController =
+        FixedExtentScrollController(initialItem: _selectedMinutes);
+    _secondsController =
+        FixedExtentScrollController(initialItem: _selectedSeconds);
 
-    final currentStr = _formatTimeStr(_selectedHours, _selectedMinutes, _selectedSeconds);
+    final currentStr =
+        _formatTimeStr(_selectedHours, _selectedMinutes, _selectedSeconds);
     if (_presets.contains(currentStr)) {
       _activePreset = currentStr;
     }
@@ -105,7 +108,8 @@ class _CookingTimerModalState extends State<CookingTimerModal> {
   }
 
   void _startTimer() {
-    final total = _selectedHours * 3600 + _selectedMinutes * 60 + _selectedSeconds;
+    final total =
+        _selectedHours * 3600 + _selectedMinutes * 60 + _selectedSeconds;
     if (total <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -230,7 +234,8 @@ class _CookingTimerModalState extends State<CookingTimerModal> {
                 ),
                 IconButton(
                   onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary),
+                  icon: const Icon(Icons.close_rounded,
+                      color: AppColors.textSecondary),
                 ),
               ],
             ),
@@ -431,7 +436,8 @@ class _CookingTimerModalState extends State<CookingTimerModal> {
                         boxShadow: isSelected
                             ? [
                                 BoxShadow(
-                                  color: AppColors.primary.withValues(alpha: 0.25),
+                                  color:
+                                      AppColors.primary.withValues(alpha: 0.25),
                                   blurRadius: 8,
                                   offset: const Offset(0, 3),
                                 ),
@@ -444,7 +450,8 @@ class _CookingTimerModalState extends State<CookingTimerModal> {
                           fontSize: 13,
                           fontWeight:
                               isSelected ? FontWeight.bold : FontWeight.w600,
-                          color: isSelected ? Colors.white : AppColors.textPrimary,
+                          color:
+                              isSelected ? Colors.white : AppColors.textPrimary,
                           letterSpacing: 0.5,
                         ),
                       ),
@@ -507,7 +514,8 @@ class _CookingTimerModalState extends State<CookingTimerModal> {
       useMagnifier: true,
       onSelectedItemChanged: (index) {
         final normalized = (index % count + count) % count;
-        HapticFeedback.selectionClick(); // Rung phản hồi nhẹ khi lăn qua từng số
+        HapticFeedback
+            .selectionClick(); // Rung phản hồi nhẹ khi lăn qua từng số
         onChanged(normalized);
       },
       childDelegate: ListWheelChildLoopingListDelegate(

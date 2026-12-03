@@ -52,30 +52,54 @@ class _ManualAddFoodScreenState extends State<ManualAddFoodScreen> {
     if (picked != null) setState(() => _expiry = picked);
   }
 
-  void _save() {
+  bool _isSaving = false;
+
+  Future<void> _save() async {
+    if (_isSaving) return;
     if (!_formKey.currentState!.validate()) return;
 
     final repo = context.read<FoodRepository>();
     final qty = double.parse(_qtyCtrl.text.trim().replaceAll(',', '.'));
     final name = _nameCtrl.text.trim();
 
-    repo.add(FoodItem(
-      id: repo.newId(),
-      name: name,
-      category: _category,
-      quantity: qty,
-      unit: _unit,
-      expiryDate: _expiry,
-      location: _location,
-      note: _noteCtrl.text.trim(),
-      addedAt: DateTime.now(),
-    ));
+    setState(() => _isSaving = true);
 
-    final messenger = ScaffoldMessenger.of(context);
-    context.go(Routes.home);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('Đã thêm "$name" vào tủ lạnh')));
+    try {
+      await repo.addCloud(FoodItem(
+        id: repo.newId(),
+        name: name,
+        category: _category,
+        quantity: qty,
+        unit: _unit,
+        expiryDate: _expiry,
+        location: _location,
+        note: _noteCtrl.text.trim(),
+        addedAt: DateTime.now(),
+      ));
+
+      if (!mounted) return;
+
+      final messenger = ScaffoldMessenger.of(context);
+      context.go(Routes.home);
+
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('Đã thêm "$name" vào tủ lạnh')),
+        );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Không thể lưu lên Firestore: $error'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
   }
 
   @override
@@ -136,7 +160,8 @@ class _ManualAddFoodScreenState extends State<ManualAddFoodScreen> {
                       validator: (v) {
                         final q = double.tryParse(
                             (v ?? '').trim().replaceAll(',', '.'));
-                        if (q == null || q <= 0) return 'Số lượng phải lớn hơn 0';
+                        if (q == null || q <= 0)
+                          return 'Số lượng phải lớn hơn 0';
                         return null;
                       },
                     ),
@@ -250,7 +275,8 @@ class _Choice extends StatelessWidget {
     return Material(
       color: selected ? AppColors.primary : AppColors.surface,
       shape: StadiumBorder(
-        side: BorderSide(color: selected ? AppColors.primary : AppColors.border),
+        side:
+            BorderSide(color: selected ? AppColors.primary : AppColors.border),
       ),
       child: InkWell(
         customBorder: const StadiumBorder(),

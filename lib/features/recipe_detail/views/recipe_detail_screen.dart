@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../../shared/data/food_repository.dart' as shared;
+import '../services/food_availability.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../data/models/recipe_model.dart';
@@ -109,12 +112,14 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.eco_rounded, color: AppColors.primary, size: 20),
+                      const Icon(Icons.eco_rounded,
+                          color: AppColors.primary, size: 20),
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
                           'Thực phẩm giải cứu:',
-                          style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                          style: TextStyle(
+                              fontSize: 13, color: AppColors.textSecondary),
                         ),
                       ),
                       Text(
@@ -132,12 +137,14 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                   const SizedBox(height: 10),
                   Row(
                     children: [
-                      const Icon(Icons.kitchen_rounded, color: AppColors.primaryDark, size: 20),
+                      const Icon(Icons.kitchen_rounded,
+                          color: AppColors.primaryDark, size: 20),
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
                           'Tận dụng từ tủ lạnh:',
-                          style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                          style: TextStyle(
+                              fontSize: 13, color: AppColors.textSecondary),
                         ),
                       ),
                       Text(
@@ -153,12 +160,14 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                   const SizedBox(height: 10),
                   const Row(
                     children: [
-                      Icon(Icons.groups_outlined, color: AppColors.textPrimary, size: 20),
+                      Icon(Icons.groups_outlined,
+                          color: AppColors.textPrimary, size: 20),
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'Thành tích gia đình:',
-                          style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                          style: TextStyle(
+                              fontSize: 13, color: AppColors.textSecondary),
                         ),
                       ),
                       Text(
@@ -214,7 +223,10 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     return AnimatedBuilder(
       animation: _viewModel,
       builder: (context, _) {
-        final recipe = _viewModel.recipe;
+        final rawRecipe = _viewModel.recipe;
+        final foods = context.watch<shared.FoodRepository>().items;
+        final recipe =
+            rawRecipe == null ? null : FoodAvailability.match(rawRecipe, foods);
 
         return Scaffold(
           appBar: AppBar(
@@ -252,279 +264,296 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
               const SizedBox(width: 8),
             ],
           ),
-          body: _viewModel.isLoading || recipe == null
+          body: _viewModel.isLoading
               ? const Center(
                   child: CircularProgressIndicator(color: AppColors.primary),
                 )
-              : SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Recipe Hero Image (Sạch sẽ, không chữ/ngữ cảnh che ảnh)
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(20),
-                        child: Image.network(
-                          recipe.imageUrl,
-                          height: 220,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              Container(
-                            height: 220,
-                            color: AppColors.primaryContainer,
-                            child: const Center(
-                              child: Icon(
-                                Icons.restaurant_menu_rounded,
-                                size: 54,
-                                color: AppColors.primary,
+              : recipe == null
+                  ? const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'Không tìm thấy công thức. '
+                          'Vui lòng quay lại danh sách món ăn.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    )
+                  : SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Recipe Hero Image (Sạch sẽ, không chữ/ngữ cảnh che ảnh)
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(20),
+                            child: Image.network(
+                              recipe.imageUrl,
+                              height: 220,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) =>
+                                  Container(
+                                height: 220,
+                                color: AppColors.primaryContainer,
+                                child: const Center(
+                                  child: Icon(
+                                    Icons.restaurant_menu_rounded,
+                                    size: 54,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
+                          const SizedBox(height: 16),
 
-                      // Recipe Title
-                      Text(
-                        recipe.title,
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-
-                      // Recipe Description
-                      Text(
-                        recipe.description,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: AppColors.textSecondary,
-                          height: 1.45,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Stats Row (Thời gian nấu hẹn giờ & Khẩu phần ăn co giãn)
-                      RecipeStatsRow(
-                        cookTimeMinutes: recipe.cookTimeMinutes,
-                        servings: _viewModel.currentServings,
-                        onTimerTap: () => _openCookingTimer(
-                          recipe.title,
-                          recipe.cookTimeMinutes,
-                        ),
-                        onDecreaseServings: _viewModel.decreaseServings,
-                        onIncreaseServings: _viewModel.increaseServings,
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Ingredients Card
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: AppColors.borderLight,
-                            width: 1,
+                          // Recipe Title
+                          Text(
+                            recipe.title,
+                            style: const TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          const SizedBox(height: 8),
+
+                          // Recipe Description
+                          Text(
+                            recipe.description,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textSecondary,
+                              height: 1.45,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+
+                          // Stats Row (Thời gian nấu hẹn giờ & Khẩu phần ăn co giãn)
+                          RecipeStatsRow(
+                            cookTimeMinutes: recipe.cookTimeMinutes,
+                            servings: _viewModel.currentServings,
+                            onTimerTap: () => _openCookingTimer(
+                              recipe.title,
+                              recipe.cookTimeMinutes,
+                            ),
+                            onDecreaseServings: _viewModel.decreaseServings,
+                            onIncreaseServings: _viewModel.increaseServings,
+                          ),
+                          const SizedBox(height: 20),
+
+                          // Ingredients Card
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: AppColors.borderLight,
+                                width: 1,
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
                                   children: [
-                                    const Text(
-                                      'Nguyên liệu',
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.textPrimary,
-                                      ),
-                                    ),
-                                    if (_viewModel.currentServings != recipe.servings) ...[
-                                      const SizedBox(width: 8),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 7,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.primaryLight,
-                                          borderRadius: BorderRadius.circular(6),
-                                        ),
-                                        child: Text(
-                                          '${_viewModel.currentServings} người',
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppColors.primary,
+                                    Row(
+                                      children: [
+                                        const Text(
+                                          'Nguyên liệu',
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.bold,
+                                            color: AppColors.textPrimary,
                                           ),
                                         ),
+                                        if (_viewModel.currentServings !=
+                                            recipe.servings) ...[
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 7,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.primaryLight,
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              '${_viewModel.currentServings} người',
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: AppColors.primary,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    Text(
+                                      'Đang có ${recipe.availableIngredientsCount}/${recipe.totalIngredientsCount}',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.primary,
                                       ),
-                                    ],
+                                    ),
                                   ],
                                 ),
-                                Text(
-                                  'Đang có ${recipe.availableIngredientsCount}/${recipe.totalIngredientsCount}',
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.primary,
-                                  ),
+                                const SizedBox(height: 6),
+                                const Row(
+                                  children: [
+                                    Icon(
+                                      Icons.people_alt_outlined,
+                                      size: 14,
+                                      color: AppColors.textMuted,
+                                    ),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'Nguồn: Tủ lạnh chung gia đình',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ],
                                 ),
+                                const SizedBox(height: 12),
+                                const Divider(),
+                                const SizedBox(height: 8),
+
+                                // List of ingredients (co giãn chính xác theo số người)
+                                ...List.generate(recipe.ingredients.length,
+                                    (index) {
+                                  final ingredient = recipe.ingredients[index];
+                                  final isChecked = ingredient.isAvailable;
+                                  final scaledIngredient = ingredient.copyWith(
+                                    amount: _viewModel
+                                        .getScaledAmount(ingredient.amount),
+                                  );
+
+                                  return IngredientItemWidget(
+                                    ingredient: scaledIngredient,
+                                    isChecked: isChecked,
+                                    onTap: null,
+                                  );
+                                }),
                               ],
                             ),
-                            const SizedBox(height: 6),
-                            const Row(
-                              children: [
-                                Icon(
-                                  Icons.people_alt_outlined,
-                                  size: 14,
-                                  color: AppColors.textMuted,
-                                ),
-                                SizedBox(width: 4),
-                                Text(
-                                  'Nguồn: Tủ lạnh chung gia đình',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppColors.textMuted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            const Divider(),
-                            const SizedBox(height: 8),
-
-                            // List of ingredients (co giãn chính xác theo số người)
-                            ...List.generate(recipe.ingredients.length, (index) {
-                              final ingredient = recipe.ingredients[index];
-                              final isChecked = _viewModel.checkedIngredientIndices
-                                  .contains(index);
-                              final scaledIngredient = ingredient.copyWith(
-                                amount: _viewModel.getScaledAmount(ingredient.amount),
-                              );
-
-                              return IngredientItemWidget(
-                                ingredient: scaledIngredient,
-                                isChecked: isChecked,
-                                onTap: () => _viewModel.toggleIngredient(index),
-                              );
-                            }),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Add to Weekly Meal Plan (Premium)
-                      InkWell(
-                        onTap: () {
-                          Navigator.pushNamed(context, AppRoutes.premium);
-                        },
-                        borderRadius: BorderRadius.circular(14),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 14,
                           ),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryLight,
+                          const SizedBox(height: 16),
+
+                          // Add to Weekly Meal Plan (Premium)
+                          InkWell(
+                            onTap: () {
+                              Navigator.pushNamed(context, AppRoutes.premium);
+                            },
                             borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: AppColors.primaryContainer,
-                              width: 1,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 14,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryLight,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: AppColors.primaryContainer,
+                                  width: 1,
+                                ),
+                              ),
+                              child: const Row(
+                                children: [
+                                  Icon(
+                                    Icons.calendar_today_outlined,
+                                    size: 18,
+                                    color: AppColors.primary,
+                                  ),
+                                  SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      'Thêm vào kế hoạch tuần • Premium',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                  ),
+                                  Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 18,
+                                    color: AppColors.primary,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                          child: const Row(
-                            children: [
-                              Icon(
-                                Icons.calendar_today_outlined,
-                                size: 18,
-                                color: AppColors.primary,
-                              ),
-                              SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  'Thêm vào kế hoạch tuần • Premium',
+                          const SizedBox(height: 24),
+
+                          // Steps section
+                          Text(
+                            '${recipe.steps.length} bước nấu',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+
+                          // List of steps
+                          ...List.generate(recipe.steps.length, (index) {
+                            return CookingStepWidget(
+                              stepNumber: index + 1,
+                              description: recipe.steps[index],
+                            );
+                          }),
+                          const SizedBox(height: 24),
+
+                          // Nút Đã nấu xong (Gọn gàng, tinh tế, đồng bộ style với toàn app)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8, bottom: 20),
+                            child: SizedBox(
+                              width: double.infinity,
+                              height: 48,
+                              child: ElevatedButton.icon(
+                                onPressed: () => _showCookingCompletedDialog(
+                                    context, recipe),
+                                icon: const Icon(
+                                  Icons.task_alt_rounded,
+                                  color: Colors.white,
+                                  size: 19,
+                                ),
+                                label: const Text(
+                                  'Đã nấu xong',
                                   style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.primary,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                    letterSpacing: 0.2,
+                                  ),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.primary,
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
                                   ),
                                 ),
                               ),
-                              Icon(
-                                Icons.arrow_forward_rounded,
-                                size: 18,
-                                color: AppColors.primary,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Steps section
-                      Text(
-                        '${recipe.steps.length} bước nấu',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-
-                      // List of steps
-                      ...List.generate(recipe.steps.length, (index) {
-                        return CookingStepWidget(
-                          stepNumber: index + 1,
-                          description: recipe.steps[index],
-                        );
-                      }),
-                      const SizedBox(height: 24),
-
-                      // Nút Đã nấu xong (Gọn gàng, tinh tế, đồng bộ style với toàn app)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8, bottom: 20),
-                        child: SizedBox(
-                          width: double.infinity,
-                          height: 48,
-                          child: ElevatedButton.icon(
-                            onPressed: () => _showCookingCompletedDialog(context, recipe),
-                            icon: const Icon(
-                              Icons.task_alt_rounded,
-                              color: Colors.white,
-                              size: 19,
-                            ),
-                            label: const Text(
-                              'Đã nấu xong',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                                letterSpacing: 0.2,
-                              ),
-                            ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primary,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
+                    ),
           bottomNavigationBar: AppBottomNavBar(
             currentIndex: 2, // Active on Món AI
             onTap: (index) {

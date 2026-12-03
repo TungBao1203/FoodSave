@@ -4,12 +4,21 @@ import '../models/food_model.dart';
 
 abstract class IFamilyRepository {
   Future<FamilyGroupModel> getFamilyGroup();
+  Future<List<FamilyGroupModel>> getUserFamilyGroups();
+  Future<FamilyGroupModel> joinGroupByCode(String inviteCode);
+  Future<FamilyGroupModel> createGroup(String name);
+  Future<void> selectActiveGroup(String groupId);
   Future<bool> removeMember(String memberId);
   Future<bool> deleteGroup();
-  Future<bool> leaveGroup();
+  Future<bool> leaveGroup({String? groupId});
   Future<String> generateInviteLink(String method);
   Future<bool> inviteByPhone(String phone);
   Future<bool> inviteByEmail(String email);
+  Future<List<FamilyInvitationModel>> getReceivedInvitations();
+  Future<List<FamilyInvitationModel>> getSentInvitations(String familyId);
+  Future<void> acceptInvitation(String invitationId);
+  Future<void> declineInvitation(String invitationId);
+  Future<void> cancelInvitation(String invitationId);
   Future<void> updateGroupName(String newName);
   Future<void> updateCurrentUserName(String newName);
   Future<void> updateCurrentUserAvatarColor(Color newColor);
@@ -24,12 +33,15 @@ class FamilyRepository implements IFamilyRepository {
     _familyGroup = FamilyGroupModel(
       id: 'family_home_01',
       name: 'Nhà mình',
+      inviteCode: 'U4RGDP',
+      ownerId: 'mem_1',
       maxMembers: 2,
       isPremium: false,
       members: [
         FamilyMemberModel(
           id: 'mem_1',
           name: 'Vũ',
+          email: 'demo@foodsave.app',
           role: 'Chủ hộ',
           avatarLetter: 'V',
           avatarBgColor: const Color(0xFFD6ECD9),
@@ -40,6 +52,7 @@ class FamilyRepository implements IFamilyRepository {
         FamilyMemberModel(
           id: 'mem_2',
           name: 'Anh',
+          email: 'anh@foodsave.app',
           role: 'Thành viên',
           avatarLetter: 'A',
           avatarBgColor: const Color(0xFFFDE8E0),
@@ -52,11 +65,41 @@ class FamilyRepository implements IFamilyRepository {
   }
 
   late FamilyGroupModel _familyGroup;
+  final List<FamilyInvitationModel> _sentInvitations = [];
 
   @override
   Future<FamilyGroupModel> getFamilyGroup() async {
     await Future.delayed(const Duration(milliseconds: 100));
     return _familyGroup;
+  }
+
+  @override
+  Future<List<FamilyGroupModel>> getUserFamilyGroups() async {
+    await Future.delayed(const Duration(milliseconds: 60));
+    return [_familyGroup];
+  }
+
+  @override
+  Future<FamilyGroupModel> joinGroupByCode(String inviteCode) async {
+    await Future.delayed(const Duration(milliseconds: 100));
+    final normalized = inviteCode.trim().toUpperCase();
+    if (normalized.length < 6) {
+      throw Exception('Mã nhóm phải gồm 6 ký tự.');
+    }
+    _familyGroup = _familyGroup.copyWith(inviteCode: normalized);
+    return _familyGroup;
+  }
+
+  @override
+  Future<FamilyGroupModel> createGroup(String name) async {
+    await Future.delayed(const Duration(milliseconds: 100));
+    _familyGroup = _familyGroup.copyWith(name: name.trim());
+    return _familyGroup;
+  }
+
+  @override
+  Future<void> selectActiveGroup(String groupId) async {
+    await Future.delayed(const Duration(milliseconds: 50));
   }
 
   @override
@@ -75,12 +118,15 @@ class FamilyRepository implements IFamilyRepository {
     _familyGroup = FamilyGroupModel(
       id: 'family_${DateTime.now().millisecondsSinceEpoch}',
       name: 'Nhà mình',
+      inviteCode: 'U4RGDP',
+      ownerId: 'mem_1',
       maxMembers: 2,
       isPremium: false,
       members: [
         FamilyMemberModel(
           id: 'mem_1',
           name: 'Vũ',
+          email: 'demo@foodsave.app',
           role: 'Chủ hộ',
           avatarLetter: 'V',
           avatarBgColor: const Color(0xFFD6ECD9),
@@ -94,7 +140,7 @@ class FamilyRepository implements IFamilyRepository {
   }
 
   @override
-  Future<bool> leaveGroup() async {
+  Future<bool> leaveGroup({String? groupId}) async {
     await Future.delayed(const Duration(milliseconds: 100));
     final updatedMembers =
         _familyGroup.members.where((m) => !m.isCurrentUser).toList();
@@ -145,7 +191,8 @@ class FamilyRepository implements IFamilyRepository {
       return false;
     }
     // Khi còn chỗ hoặc đã là Premium: tự động thêm thành viên mới
-    final suffix = phone.length >= 4 ? phone.substring(phone.length - 4) : phone;
+    final suffix =
+        phone.length >= 4 ? phone.substring(phone.length - 4) : phone;
     final newMember = FamilyMemberModel(
       id: 'mem_${DateTime.now().millisecondsSinceEpoch}',
       name: 'Thành viên (...$suffix)',
@@ -168,26 +215,51 @@ class FamilyRepository implements IFamilyRepository {
     if (_familyGroup.isFull && !_familyGroup.isPremium) {
       return false;
     }
-    final rawName = email.contains('@') ? email.split('@').first : email;
-    final displayName = rawName.isNotEmpty
-        ? rawName[0].toUpperCase() + rawName.substring(1)
-        : 'Thành viên mới';
-    final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'G';
-
-    final newMember = FamilyMemberModel(
-      id: 'mem_${DateTime.now().millisecondsSinceEpoch}',
-      name: displayName,
-      role: 'Thành viên',
-      avatarLetter: initial,
-      avatarBgColor: const Color(0xFFE8F5E9),
-      isOwner: false,
-      isCurrentUser: false,
-      joinedDate: DateTime.now(),
+    final normalized = email.trim().toLowerCase();
+    final alreadyPending = _sentInvitations.any(
+      (inv) => inv.invitedEmail == normalized && inv.status == 'pending',
     );
-    _familyGroup = _familyGroup.copyWith(
-      members: [..._familyGroup.members, newMember],
+    if (alreadyPending) {
+      throw Exception('Email này đã được gửi lời mời và đang chờ xác nhận.');
+    }
+    _sentInvitations.add(
+      FamilyInvitationModel(
+        id: 'inv_${DateTime.now().millisecondsSinceEpoch}',
+        familyId: _familyGroup.id,
+        familyName: _familyGroup.name,
+        inviteCode: _familyGroup.inviteCode,
+        invitedEmail: normalized,
+        invitedByUid: 'mem_1',
+        invitedByName: 'Vũ',
+        status: 'pending',
+        createdAt: DateTime.now(),
+      ),
     );
     return true;
+  }
+
+  @override
+  Future<List<FamilyInvitationModel>> getReceivedInvitations() async {
+    return const [];
+  }
+
+  @override
+  Future<List<FamilyInvitationModel>> getSentInvitations(
+      String familyId) async {
+    return _sentInvitations
+        .where((inv) => inv.familyId == familyId && inv.status == 'pending')
+        .toList();
+  }
+
+  @override
+  Future<void> acceptInvitation(String invitationId) async {}
+
+  @override
+  Future<void> declineInvitation(String invitationId) async {}
+
+  @override
+  Future<void> cancelInvitation(String invitationId) async {
+    _sentInvitations.removeWhere((inv) => inv.id == invitationId);
   }
 
   @override

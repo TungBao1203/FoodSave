@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
@@ -40,7 +41,8 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
   // Dữ liệu Cá nhân người dùng
   late String _userName;
   late final TextEditingController _nicknameController;
-  String _userEmail = 'vunh5689.edit@gmail.com';
+  String _userEmail =
+      FirebaseAuth.instance.currentUser?.email ?? 'Chưa đăng nhập Firebase';
 
   @override
   void initState() {
@@ -65,8 +67,10 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text('Đổi email', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text('Đổi email',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -74,7 +78,8 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
               children: [
                 const Text(
                   'Vì lý do bảo mật, vui lòng nhập địa chỉ email mới và mật khẩu của bạn để xác nhận:',
-                  style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                  style:
+                      TextStyle(fontSize: 13, color: AppColors.textSecondary),
                 ),
                 const SizedBox(height: 14),
                 TextField(
@@ -84,7 +89,8 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
                     labelText: 'Địa chỉ email mới',
                     hintText: 'vidu@gmail.com',
                     prefixIcon: Icon(Icons.email_outlined),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(12))),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -96,7 +102,9 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
                     prefixIcon: const Icon(Icons.lock_outline_rounded),
                     suffixIcon: IconButton(
                       icon: Icon(
-                        obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                        obscurePassword
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
                         size: 20,
                         color: AppColors.textSecondary,
                       ),
@@ -106,7 +114,8 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
                         });
                       },
                     ),
-                    border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+                    border: const OutlineInputBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(12))),
                   ),
                 ),
               ],
@@ -115,7 +124,8 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
+              child: const Text('Hủy',
+                  style: TextStyle(color: AppColors.textMuted)),
             ),
             ElevatedButton(
               onPressed: () {
@@ -156,7 +166,8 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
               ),
               child: const Text('Xác nhận'),
             ),
@@ -176,7 +187,8 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Đổi mật khẩu', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+        title: const Text('Đổi mật khẩu',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -187,7 +199,8 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
                 decoration: const InputDecoration(
                   labelText: 'Mật khẩu hiện tại',
                   prefixIcon: Icon(Icons.lock_outline_rounded),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(12))),
                 ),
               ),
               const SizedBox(height: 12),
@@ -197,7 +210,8 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
                 decoration: const InputDecoration(
                   labelText: 'Mật khẩu mới',
                   prefixIcon: Icon(Icons.key_rounded),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(12))),
                 ),
               ),
               const SizedBox(height: 12),
@@ -207,7 +221,8 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
                 decoration: const InputDecoration(
                   labelText: 'Xác nhận mật khẩu mới',
                   prefixIcon: Icon(Icons.key_rounded),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(12))),
                 ),
               ),
             ],
@@ -216,7 +231,8 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
+            child:
+                const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
           ),
           ElevatedButton(
             onPressed: () {
@@ -249,7 +265,8 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
               if (newPass == oldPass) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
-                    content: Text('Mật khẩu mới không được trùng với mật khẩu cũ!'),
+                    content:
+                        Text('Mật khẩu mới không được trùng với mật khẩu cũ!'),
                     backgroundColor: AppColors.danger,
                     behavior: SnackBarBehavior.floating,
                   ),
@@ -282,7 +299,8 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
             ),
             child: const Text('Lưu mật khẩu'),
           ),
@@ -301,7 +319,11 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
           children: [
             Icon(Icons.warning_amber_rounded, color: AppColors.danger),
             SizedBox(width: 8),
-            Text('Xóa tài khoản?', style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.bold, fontSize: 17)),
+            Text('Xóa tài khoản?',
+                style: TextStyle(
+                    color: AppColors.danger,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 17)),
           ],
         ),
         content: const Text(
@@ -311,7 +333,8 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
+            child:
+                const Text('Hủy', style: TextStyle(color: AppColors.textMuted)),
           ),
           ElevatedButton(
             onPressed: () {
@@ -328,7 +351,8 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.danger,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
             ),
             child: const Text('Xác nhận xóa'),
           ),
@@ -402,9 +426,7 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
           const SizedBox(width: 10),
         ],
         Text(
-          _currentStep == _SettingsStep.menu
-              ? 'Cài đặt'
-              : 'Thông tin cá nhân',
+          _currentStep == _SettingsStep.menu ? 'Cài đặt' : 'Thông tin cá nhân',
           style: const TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.bold,
@@ -476,31 +498,33 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
     Color? titleColor,
     required VoidCallback onTap,
   }) {
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(vertical: 4),
-      leading: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: iconBgColor,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Icon(icon, color: iconColor, size: 22),
-      ),
-      title: Text(
-        title,
-        style: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
-          color: titleColor ?? AppColors.textPrimary,
-        ),
-      ),
-      trailing: const Icon(
-        Icons.chevron_right_rounded,
-        color: AppColors.textMuted,
-        size: 22,
-      ),
-      onTap: onTap,
-    );
+    return Material(
+        color: Colors.transparent,
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(vertical: 4),
+          leading: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: iconBgColor,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: iconColor, size: 22),
+          ),
+          title: Text(
+            title,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: titleColor ?? AppColors.textPrimary,
+            ),
+          ),
+          trailing: const Icon(
+            Icons.chevron_right_rounded,
+            color: AppColors.textMuted,
+            size: 22,
+          ),
+          onTap: onTap,
+        ));
   }
 
   // ==========================================
@@ -531,7 +555,8 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
               size: 20,
               color: AppColors.textSecondary,
             ),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
               borderSide: const BorderSide(color: AppColors.border),
@@ -542,7 +567,8 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: AppColors.primary, width: 1.8),
+              borderSide:
+                  const BorderSide(color: AppColors.primary, width: 1.8),
             ),
             filled: true,
             fillColor: AppColors.surfaceVariant,
@@ -688,7 +714,8 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
             },
             style: OutlinedButton.styleFrom(
               side: const BorderSide(color: AppColors.borderLight),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
             ),
             child: const Text('Quay lại danh mục Cài đặt'),
           ),
@@ -704,28 +731,31 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet> {
     Color? titleColor,
     required VoidCallback onTap,
   }) {
-    return ListTile(
-      dense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-      leading: Icon(
-        icon,
-        size: 21,
-        color: iconColor ?? AppColors.textPrimary,
-      ),
-      title: Text(
-        title,
-        style: TextStyle(
-          fontSize: 14.5,
-          fontWeight: FontWeight.w500,
-          color: titleColor ?? AppColors.textPrimary,
-        ),
-      ),
-      trailing: const Icon(
-        Icons.chevron_right_rounded,
-        size: 20,
-        color: AppColors.textMuted,
-      ),
-      onTap: onTap,
-    );
+    return Material(
+        color: Colors.transparent,
+        child: ListTile(
+          dense: true,
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          leading: Icon(
+            icon,
+            size: 21,
+            color: iconColor ?? AppColors.textPrimary,
+          ),
+          title: Text(
+            title,
+            style: TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w500,
+              color: titleColor ?? AppColors.textPrimary,
+            ),
+          ),
+          trailing: const Icon(
+            Icons.chevron_right_rounded,
+            size: 20,
+            color: AppColors.textMuted,
+          ),
+          onTap: onTap,
+        ));
   }
 }
