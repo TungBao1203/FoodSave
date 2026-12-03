@@ -490,31 +490,38 @@ app.post('/email-change/verify-otp', async (req, res) => {
     });
 
     // Đồng bộ email mới ngay lập tức trên Firestore users/{uid} và các nhóm gia đình
-    const batch = db.batch();
-    batch.set(
-      db.collection('users').doc(uid),
-      {
-        email: newEmail,
-        pendingEmail: admin.firestore.FieldValue.delete(),
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-      },
-      { merge: true }
-    );
-
-    const myGroups = await db
-      .collection('families')
-      .where('memberIds', 'arrayContains', uid)
-      .get();
-    for (const famDoc of myGroups.docs) {
+    try {
+      const batch = db.batch();
       batch.set(
-        famDoc.ref.collection('members').doc(uid),
-        { email: newEmail },
+        db.collection('users').doc(uid),
+        {
+          email: newEmail,
+          pendingEmail: admin.firestore.FieldValue.delete(),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        },
         { merge: true }
       );
-    }
 
-    batch.delete(otpRef);
-    await batch.commit();
+      const myGroups = await db
+        .collection('families')
+        .where('memberIds', 'array-contains', uid)
+        .get();
+      for (const famDoc of myGroups.docs) {
+        batch.set(
+          famDoc.ref.collection('members').doc(uid),
+          { email: newEmail },
+          { merge: true }
+        );
+      }
+
+      batch.delete(otpRef);
+      await batch.commit();
+    } catch (syncErr) {
+      console.error('[EmailOTP] Đã đổi Auth thành công nhưng đồng bộ Firestore gặp lỗi:', syncErr);
+      try {
+        await otpRef.delete();
+      } catch (_) {}
+    }
 
     console.log(`[EmailOTP] Đã đổi email ngay lập tức cho ${uid} -> ${newEmail}`);
     return res.status(200).json({

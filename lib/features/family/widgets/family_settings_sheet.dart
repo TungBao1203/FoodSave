@@ -390,23 +390,15 @@ class _FamilySettingsSheetState extends State<FamilySettingsSheet>
                 final updatedEmail =
                     (res.body['newEmail'] as String?) ?? pendingNewEmail;
 
-                // Làm mới phiên FirebaseAuth ngay lập tức (nếu token cũ hết hạn -> tự đăng nhập lại âm thầm bằng email mới + mật khẩu đã xác thực)
+                // Đăng nhập lại âm thầm bằng email mới + mật khẩu đã xác thực để làm mới token ngay lập tức (không bị out ra màn Login)
                 try {
-                  await user.reload();
-                } on FirebaseAuthException catch (e) {
-                  if (e.code == 'user-token-expired' ||
-                      e.code == 'invalid-user-token') {
-                    await FirebaseAuth.instance.signInWithEmailAndPassword(
-                      email: updatedEmail,
-                      password: verifiedPassword,
-                    );
-                  }
+                  await FirebaseAuth.instance.signInWithEmailAndPassword(
+                    email: updatedEmail,
+                    password: verifiedPassword,
+                  );
                 } catch (_) {
                   try {
-                    await FirebaseAuth.instance.signInWithEmailAndPassword(
-                      email: updatedEmail,
-                      password: verifiedPassword,
-                    );
+                    await user.reload();
                   } catch (_) {}
                 }
 
