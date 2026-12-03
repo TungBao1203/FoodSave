@@ -14,16 +14,32 @@ class PremiumViewModel extends ChangeNotifier {
   SubscriptionPlan _selectedPlan = SubscriptionPlan.yearly;
   SubscriptionPlan get selectedPlan => _selectedPlan;
 
+  bool _isLoadingStatus = false;
+  bool get isLoadingStatus => _isLoadingStatus;
+
   bool _isProcessing = false;
   bool get isProcessing => _isProcessing;
 
-  bool _isUpgraded = false;
-  bool get isUpgraded => _isUpgraded;
+  PremiumSubscriptionInfo _subscription = const PremiumSubscriptionInfo();
+  PremiumSubscriptionInfo get subscription => _subscription;
+
+  bool get isUpgraded => _subscription.isPremium;
 
   String? _errorMessage;
   String? get errorMessage => _errorMessage;
 
   bool get isSignedIn => _paymentService.isSignedIn;
+
+  Future<void> loadSubscriptionStatus() async {
+    _isLoadingStatus = true;
+    notifyListeners();
+    try {
+      _subscription = await _paymentService.loadSubscriptionInfo();
+    } finally {
+      _isLoadingStatus = false;
+      notifyListeners();
+    }
+  }
 
   void selectPlan(SubscriptionPlan plan) {
     _selectedPlan = plan;
@@ -70,18 +86,17 @@ class PremiumViewModel extends ChangeNotifier {
   Future<void> cancelOrder(String orderCode) =>
       _paymentService.cancelOrder(orderCode);
 
-  void markUpgraded() {
-    _isUpgraded = true;
-    notifyListeners();
-  }
-
   String get ctaButtonText {
+    final prefix = _subscription.isPremium ? 'Gia hạn thêm' : 'Thanh toán VietQR';
     return _selectedPlan == SubscriptionPlan.yearly
-        ? 'Thanh toán VietQR • ${PaymentConfig.formatVnd(PaymentConfig.yearlyPriceVnd)}/năm'
-        : 'Thanh toán VietQR • ${PaymentConfig.formatVnd(PaymentConfig.monthlyPriceVnd)}/tháng';
+        ? '$prefix • ${PaymentConfig.formatVnd(PaymentConfig.yearlyPriceVnd)}/năm'
+        : '$prefix • ${PaymentConfig.formatVnd(PaymentConfig.monthlyPriceVnd)}/tháng';
   }
 
   String get pricingSubtext {
+    if (_subscription.isPremium) {
+      return 'Thời hạn gói mới sẽ được cộng dồn trực tiếp vào ngày hết hạn hiện tại';
+    }
     return _selectedPlan == SubscriptionPlan.yearly
         ? '348.000đ/năm • Quét mã VietQR kích hoạt tự động sau 1–3 giây'
         : '59.000đ/tháng • Quét mã VietQR kích hoạt tự động sau 1–3 giây';

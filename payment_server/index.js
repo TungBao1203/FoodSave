@@ -109,9 +109,20 @@ app.post('/sepay-webhook', async (req, res) => {
       return res.status(200).json({ success: true, ignored: 'insufficient_amount' });
     }
 
-    // 7. Tính ngày hết hạn gói Premium (365 ngày cho gói năm, 30 ngày cho gói tháng)
+    // 7. Tính ngày hết hạn gói Premium (cộng dồn nếu đang còn hạn Premium)
     const durationDays = order.plan === 'yearly' ? 365 : 30;
-    const expiryDate = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000);
+    let baseTimeMs = Date.now();
+    if (order.userId) {
+      const existingUserSnap = await db.collection('users').doc(order.userId).get();
+      const existingExpiry = existingUserSnap.data()?.premiumExpiryDate;
+      if (existingExpiry && typeof existingExpiry.toMillis === 'function') {
+        const existingMs = existingExpiry.toMillis();
+        if (existingMs > baseTimeMs) {
+          baseTimeMs = existingMs;
+        }
+      }
+    }
+    const expiryDate = new Date(baseTimeMs + durationDays * 24 * 60 * 60 * 1000);
 
     // 8. Cập nhật đồng thời (atomic batch) cho đơn hàng + User + Nhóm gia đình
     const batch = db.batch();

@@ -16,6 +16,8 @@ class PaymentOrderModel {
   final String qrUrl;
   final String status; // 'PENDING' | 'PAID' | 'CANCELLED'
   final DateTime createdAt;
+  final DateTime? paidAt;
+  final String? referenceCode;
 
   const PaymentOrderModel({
     required this.orderCode,
@@ -27,7 +29,35 @@ class PaymentOrderModel {
     required this.qrUrl,
     this.status = 'PENDING',
     required this.createdAt,
+    this.paidAt,
+    this.referenceCode,
   });
+}
+
+class PremiumSubscriptionInfo {
+  final bool isPremium;
+  final String plan; // 'monthly' | 'yearly' | ''
+  final DateTime? expiryDate;
+  final List<PaymentOrderModel> paidTransactions;
+
+  const PremiumSubscriptionInfo({
+    this.isPremium = false,
+    this.plan = '',
+    this.expiryDate,
+    this.paidTransactions = const [],
+  });
+
+  String get planTitle {
+    if (plan == 'yearly') return 'Gói Năm (12 tháng)';
+    if (plan == 'monthly') return 'Gói Tháng (30 ngày)';
+    return 'FoodSave Premium';
+  }
+
+  int? get remainingDays {
+    if (expiryDate == null) return null;
+    final diff = expiryDate!.difference(DateTime.now()).inDays;
+    return diff < 0 ? 0 : diff + 1;
+  }
 }
 
 /// Quản lý đơn hàng thanh toán VietQR thật trên Cloud Firestore (`payment_transactions/{orderCode}`).
@@ -135,5 +165,95 @@ class FirestorePaymentService {
         });
       }
     } catch (_) {}
+  }
+
+  /// Đọc trạng thái gói Premium hiện tại & lịch sử giao dịch VietQR đã thanh toán từ Firestore.
+  Future<PremiumSubscriptionInfo> loadSubscriptionInfo() async {
+    final user = _currentUser;
+    if (user == null) {
+      return const PremiumSubscriptionInfo();
+    }
+
+    try {
+      final userSnap = await _db.collection('users').doc(user.uid).get();
+      final userData = userSnap.data() ?? {};
+
+      var isPremium = (userData['isPremium'] as bool?) ?? false;
+      final plan = (userData['premiumPlan'] as String?) ?? '';
+      final expiryTs = userData['premiumExpiryDate'];
+      DateTime? expiryDate =
+          expiryTs is Timestamp ? expiryTs.toDate() : null;
+
+      // Kiểm tra nếu gói đã quá hạn sử dụng
+      if (isPremium && expiryDate != null && expiryDate.isBefore(DateTime.now())) {
+        isPremium = false;
+      }
+
+      // Nếu chưa có premium cá nhân, kiểm tra nhóm gia đình hiện tại có đang Premium không
+      if (!isPremium) {
+        final familyId = userData['familyId'] as String?;
+        if (familyId != null && familyId.isNotEmpty) {
+          final famSnap = await _db.collection('families').doc(familyId).get();
+          if (famSnap.exists && (famSnap.data()?['isPremium'] as bool?) == true) {
+            isPremium = true;
+          }
+        }
+      }
+
+      // Tải lịch sử giao dịch của user (dùng 1 điều kiện where để không cần Composite Index)
+      final txSnap = await _txCol
+          .where('userId', isEqualTo: user.uid)
+          .get();
+
+      final paidList = <PaymentOrderModel>[];
+      for (final doc in txSnap.docs) {
+        final d = doc.data();
+        final status = (d['status'] as String?) ?? 'PENDING';
+        if (status.toUpperCase() != 'PAID') continue;
+
+        final createdTs = d['createdAt'];
+        final paidTs = d['paidAt'];
+        final createdAt =
+            createdTs is Timestamp ? createdTs.toDate() : DateTime.now();
+        final paidAt = paidTs is Timestamp ? paidTs.toDate() : createdAt;
+        final txPlan = (d['plan'] as String?) ?? 'monthly';
+
+        paidList.add(
+          PaymentOrderModel(
+            orderCode: (d['orderCode'] as String?) ?? doc.id,
+            userId: user.uid,
+            familyId: (d['familyId'] as String?) ?? '',
+            plan: txPlan,
+            planLabel: (d['planLabel'] as String?) ??
+                (txPlan == 'yearly'
+                    ? 'FoodSave Premium (1 năm)'
+                    : 'FoodSave Premium (1 tháng)'),
+            amount: (d['paidAmount'] as num?)?.toInt() ??
+                (d['amount'] as num?)?.toInt() ??
+                0,
+            qrUrl: (d['qrUrl'] as String?) ?? '',
+            status: 'PAID',
+            createdAt: createdAt,
+            paidAt: paidAt,
+            referenceCode: d['referenceCode'] as String?,
+          ),
+        );
+      }
+
+      paidList.sort((a, b) {
+        final da = a.paidAt ?? a.createdAt;
+        final db = b.paidAt ?? b.createdAt;
+        return db.compareTo(da);
+      });
+
+      return PremiumSubscriptionInfo(
+        isPremium: isPremium,
+        plan: plan,
+        expiryDate: expiryDate,
+        paidTransactions: paidList,
+      );
+    } catch (_) {
+      return const PremiumSubscriptionInfo();
+    }
   }
 }
