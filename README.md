@@ -12,7 +12,7 @@ lib/
 │   ├── app_theme.dart                           # ThemeData chung toàn ứng dụng
 │   ├── constants/
 │   │   ├── app_constants.dart                   # Hằng số ứng dụng
-│   │   └── payment_config.dart                  # Cấu hình ngân hàng TPBank & SePay VietQR
+│   │   └── payment_config.dart                  # Cấu hình TPBank, SePay VietQR, giá theo suất & URL Render
 │   ├── router/
 │   │   ├── app_router.dart                      # Định tuyến GoRouter & bảo vệ phiên đăng nhập
 │   │   └── routes.dart                          # Danh sách đường dẫn toàn ứng dụng
@@ -80,7 +80,7 @@ lib/
 │   │       └── cooking_step_widget.dart
 │   │
 │   ├── family/                                  # Màn hình 09: Quản lý gia đình (Cloud Firestore)
-│   │   ├── views/family_screen.dart             # Danh sách nhóm, biểu tượng, khu vực lưu trữ, cấp suất Premium
+│   │   ├── views/family_screen.dart             # Nhóm, biểu tượng, khu vực lưu trữ, thành tích, cấp suất & chuyển Chủ hộ
 │   │   ├── viewmodels/family_viewmodel.dart
 │   │   └── widgets/
 │   │       └── family_settings_sheet.dart       # Thông tin cá nhân (OTP đổi email), lịch sử giao dịch & đăng xuất
@@ -110,4 +110,10 @@ lib/
         ├── food_item_card.dart
         ├── page_dots.dart
         └── section_header.dart
+
+payment_server/                                  # Backend Node.js (deploy trên Render)
+├── index.js                                     # Webhook SePay VietQR tự kích hoạt Premium & API OTP đổi email
+├── package.json                                 # Khai báo phụ thuộc (express, firebase-admin, dotenv)
+├── .env.example                                 # Mẫu biến môi trường (không chứa khóa bí mật)
+└── README.md                                    # Hướng dẫn cấu hình & triển khai server
 ```
