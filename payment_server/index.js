@@ -752,7 +752,16 @@ function parseJsonFromGeminiText(rawText) {
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
     .trim();
-  return JSON.parse(cleaned);
+  try {
+    return JSON.parse(cleaned);
+  } catch (_) {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error('Không tìm thấy JSON hợp lệ trong phản hồi AI.');
+  }
 }
 
 function normalizeRecognizedItems(data) {
@@ -798,7 +807,7 @@ function normalizeRecognizedItems(data) {
     }));
 }
 
-async function callGeminiVisionParts(parts, apiKey) {
+async function callGeminiVisionParts(parts, apiKey, responseSchema = null) {
   const preferredModel = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
   const models = Array.from(
     new Set([
@@ -806,18 +815,22 @@ async function callGeminiVisionParts(parts, apiKey) {
       'gemini-3.5-flash-lite',
       'gemini-3.8-flash',
       'gemini-3.6-flash',
-      'gemini-2.5-flash',
+      'gemini-3-flash-preview',
     ])
   );
 
-  let lastStatus = 502;
-  let lastDetail = '';
+  const errors = [];
 
   for (const model of models) {
     const url =
       'https://generativelanguage.googleapis.com/v1beta/models/' +
       encodeURIComponent(model) +
       ':generateContent';
+
+    const generationConfig = {
+      responseMimeType: 'application/json',
+      ...(responseSchema ? { responseSchema } : {}),
+    };
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 35000);
@@ -830,9 +843,7 @@ async function callGeminiVisionParts(parts, apiKey) {
         },
         body: JSON.stringify({
           contents: [{ role: 'user', parts }],
-          generationConfig: {
-            responseMimeType: 'application/json',
-          },
+          generationConfig,
         }),
         signal: controller.signal,
       });
@@ -847,23 +858,27 @@ async function callGeminiVisionParts(parts, apiKey) {
           const errJson = await response.json();
           const gErr = errJson?.error;
           if (gErr) {
-            errMessage = `${gErr.code || response.status} ${gErr.status || ''}: ${String(gErr.message || '').slice(0, 200)}`.trim();
+            errMessage = `${gErr.code || response.status} ${gErr.status || ''}: ${String(gErr.message || '').slice(0, 180)}`.trim();
           }
         } catch (_) {}
         console.error(`[FoodAI] Model ${model} lỗi:`, errMessage);
-        lastStatus = 502;
-        lastDetail = `[${model}] ${errMessage}`;
+        errors.push(`[${model}] ${errMessage}`);
         continue;
       }
 
       const data = await response.json();
-      const text = data?.candidates?.[0]?.content?.parts
-        ?.map((part) => part.text || '')
-        .join('');
+      const rawParts = data?.candidates?.[0]?.content?.parts || [];
+      const answerParts = rawParts.filter(
+        (p) => !p.thought && typeof p.text === 'string' && p.text.trim().length > 0
+      );
+      const text = (answerParts.length > 0 ? answerParts : rawParts)
+        .map((part) => (typeof part.text === 'string' ? part.text : ''))
+        .join('')
+        .trim();
 
       if (!text) {
         console.warn(`[FoodAI] Model ${model} trả về nội dung rỗng.`);
-        lastDetail = `[${model}] Empty candidates`;
+        errors.push(`[${model}] Empty candidates`);
         continue;
       }
 
@@ -871,7 +886,7 @@ async function callGeminiVisionParts(parts, apiKey) {
     } catch (err) {
       const msg = err?.message || String(err);
       console.error(`[FoodAI] Model ${model} exception:`, msg);
-      lastDetail = `[${model}] ${msg}`;
+      errors.push(`[${model}] ${msg}`);
     } finally {
       clearTimeout(timer);
     }
@@ -879,12 +894,46 @@ async function callGeminiVisionParts(parts, apiKey) {
 
   return {
     ok: false,
-    status: lastStatus,
-    error: lastDetail
-      ? `Gemini lỗi (${lastDetail})`
+    status: 502,
+    error: errors.length > 0
+      ? `Gemini lỗi (${errors.slice(0, 2).join(' | ')})`
       : 'Backend AI đang gặp sự cố.',
   };
 }
+
+// Endpoint chẩn đoán nhanh danh sách model Gemini khả dụng với GEMINI_API_KEY (không lộ key)
+app.get('/api/ai-diag', async (_req, res) => {
+  const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!geminiKey) {
+    return res.status(200).json({ ok: false, reason: 'missing_GEMINI_API_KEY' });
+  }
+  try {
+    const r = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models?pageSize=40',
+      { headers: { 'x-goog-api-key': geminiKey } }
+    );
+    const body = await r.json();
+    if (!r.ok) {
+      return res.status(200).json({
+        ok: false,
+        httpStatus: r.status,
+        googleError: body?.error?.message || 'Unknown error',
+        googleStatus: body?.error?.status || null,
+      });
+    }
+    const models = (Array.isArray(body.models) ? body.models : [])
+      .map((m) => String(m?.name || '').replace(/^models\//, ''))
+      .filter((name) => name.includes('flash'));
+    return res.status(200).json({
+      ok: true,
+      httpStatus: r.status,
+      keyPrefix: geminiKey.slice(0, 4),
+      flashModels: models,
+    });
+  } catch (err) {
+    return res.status(200).json({ ok: false, error: err?.message || String(err) });
+  }
+});
 
 app.post('/recognize', async (req, res) => {
   try {
@@ -929,6 +978,27 @@ Quy tắc:
 - Chỉ trả về JSON, tối đa 20 thực phẩm.
 `;
 
+  const recognizeSchema = {
+    type: 'OBJECT',
+    properties: {
+      items: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            name: { type: 'STRING' },
+            category: { type: 'STRING' },
+            quantity: { type: 'NUMBER', nullable: true },
+            unit: { type: 'STRING', nullable: true },
+            confidence: { type: 'NUMBER', nullable: true },
+          },
+          required: ['name', 'category'],
+        },
+      },
+    },
+    required: ['items'],
+  };
+
   const result = await callGeminiVisionParts(
     [
       { text: prompt },
@@ -939,7 +1009,8 @@ Quy tắc:
         },
       },
     ],
-    geminiKey
+    geminiKey,
+    recognizeSchema
   );
 
   if (!result.ok) {
@@ -1009,6 +1080,18 @@ Quy tắc:
 - Tối đa 8 thay đổi.
 `;
 
+  const compareSchema = {
+    type: 'OBJECT',
+    properties: {
+      summary: { type: 'STRING' },
+      visibleChanges: {
+        type: 'ARRAY',
+        items: { type: 'STRING' },
+      },
+    },
+    required: ['summary', 'visibleChanges'],
+  };
+
   const result = await callGeminiVisionParts(
     [
       { text: prompt },
@@ -1025,7 +1108,8 @@ Quy tắc:
         },
       },
     ],
-    geminiKey
+    geminiKey,
+    compareSchema
   );
 
   if (!result.ok) {
@@ -1141,7 +1225,40 @@ YÊU CẦU ĐỊNH DẠNG: Chỉ trả về ĐÚNG JSON thuần theo cấu trúc
 }
 `;
 
-  const result = await callGeminiVisionParts([{ text: prompt }], geminiKey);
+  const recipeSchema = {
+    type: 'OBJECT',
+    properties: {
+      title: { type: 'STRING' },
+      imageQuery: { type: 'STRING' },
+      description: { type: 'STRING' },
+      cookTimeMinutes: { type: 'INTEGER' },
+      difficulty: { type: 'STRING' },
+      servings: { type: 'INTEGER' },
+      priorityTag: { type: 'STRING' },
+      tags: { type: 'ARRAY', items: { type: 'STRING' } },
+      ingredients: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            name: { type: 'STRING' },
+            amount: { type: 'STRING' },
+            isAvailable: { type: 'BOOLEAN' },
+            isExpiringSoon: { type: 'BOOLEAN' },
+          },
+          required: ['name', 'amount', 'isAvailable', 'isExpiringSoon'],
+        },
+      },
+      steps: { type: 'ARRAY', items: { type: 'STRING' } },
+    },
+    required: ['title', 'imageQuery', 'description', 'ingredients', 'steps'],
+  };
+
+  const result = await callGeminiVisionParts(
+    [{ text: prompt }],
+    geminiKey,
+    recipeSchema
+  );
   if (!result.ok) {
     return res.status(result.status).json({
       ok: false,
