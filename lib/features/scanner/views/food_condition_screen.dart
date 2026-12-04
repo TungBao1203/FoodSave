@@ -52,7 +52,7 @@ class _FoodConditionScreenState extends State<FoodConditionScreen> {
 
   static const _endpoint = String.fromEnvironment(
     'FOODSAVE_AI_ENDPOINT',
-    defaultValue: 'https://foodsave-w99s.onrender.com/recognize',
+    defaultValue: 'https://foodsave-us.onrender.com/recognize',
   );
   String? _errorMessage;
 

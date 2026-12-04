@@ -83,8 +83,10 @@ class _FoodConditionDetailScreenState extends State<FoodConditionDetailScreen> {
       appBar: AppBar(
         title: const Text('Chi tiết lần kiểm tra'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
         children: [
           Text(
             isManual ? 'Kiểm tra thủ công' : 'Kết quả kiểm tra',
@@ -137,6 +139,7 @@ class _FoodConditionDetailScreenState extends State<FoodConditionDetailScreen> {
             style: TextStyle(fontSize: 12),
           ),
         ],
+      ),
       ),
     );
   }

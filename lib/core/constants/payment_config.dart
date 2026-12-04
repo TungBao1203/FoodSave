@@ -10,8 +10,8 @@ class PaymentConfig {
   static const String accountNumber = '56898386888';
   static const String accountName = 'NGUYEN HOAI VU';
 
-  /// URL máy chủ Render xử lý Webhook SePay & OTP đổi email
-  static const String backendBaseUrl = 'https://foodsave-w99s.onrender.com';
+  /// URL máy chủ Render (Oregon US) xử lý Webhook SePay, OTP đổi email, ảnh động & AI Gemini
+  static const String backendBaseUrl = 'https://foodsave-us.onrender.com';
 
   /// Tiền tố mã đơn hàng (giúp Webhook SePay tách đúng mã đơn từ nội dung CK)
   static const String orderPrefix = 'FS';

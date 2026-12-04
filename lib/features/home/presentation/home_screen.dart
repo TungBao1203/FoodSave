@@ -1016,7 +1016,7 @@ class _RecipeCardState extends State<_RecipeCard> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${best.cookTimeMinutes} phút · ${best.difficulty}',
+                  '${best.cookTimeMinutes} phút',
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppColors.textMuted,

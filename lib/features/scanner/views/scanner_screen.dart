@@ -167,7 +167,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
 
   static const _aiEndpoint = String.fromEnvironment(
     'FOODSAVE_AI_ENDPOINT',
-    defaultValue: 'https://foodsave-w99s.onrender.com/recognize',
+    defaultValue: 'https://foodsave-us.onrender.com/recognize',
   );
 
   Future<void> _analyzeWithAi() async {

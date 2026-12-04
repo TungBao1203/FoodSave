@@ -137,10 +137,12 @@ class _FoodFormScreenState extends State<FoodFormScreen> {
           _editing ? 'Sửa thực phẩm' : 'Thêm thực phẩm',
         ),
       ),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(20),
+      body: SafeArea(
+        top: false,
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
           children: [
             TextFormField(
               key: const Key('food_name'),
@@ -262,6 +264,7 @@ class _FoodFormScreenState extends State<FoodFormScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }
