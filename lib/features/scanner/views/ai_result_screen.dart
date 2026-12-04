@@ -282,13 +282,15 @@ class _AiResultScreenState extends State<AiResultScreen> {
         title: const Text('Kết quả nhận diện'),
         centerTitle: true,
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Form(
-            key: _formKey,
-            child: ListView(
-              padding: const EdgeInsets.all(16),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Form(
+              key: _formKey,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
               children: [
                 if (widget.isPreview)
                   const Card(
@@ -358,6 +360,7 @@ class _AiResultScreenState extends State<AiResultScreen> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

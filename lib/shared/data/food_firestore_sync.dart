@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../data/repositories/firestore_family_repository.dart';
 import '../../data/repositories/firestore_food_repository.dart';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -34,6 +35,7 @@ class FoodFirestoreSync {
 
   String? _familyId;
   int _generation = 0;
+  bool _ensuredFamilyForSession = false;
 
   void _onAuthChanged(User? user) {
     final generation = ++_generation;
@@ -41,6 +43,7 @@ class FoodFirestoreSync {
     _userSubscription?.cancel();
     _foodsSubscription?.cancel();
     _familyId = null;
+    _ensuredFamilyForSession = false;
 
     if (user == null) {
       repository.replaceAll([]);
@@ -64,10 +67,17 @@ class FoodFirestoreSync {
         repository.replaceAll([]);
 
         if (familyId == null || familyId.isEmpty) {
-          debugPrint(
-            'FoodSave: tài khoản chưa có familyId. '
-            'Cần tạo hoặc chọn gia đình.',
-          );
+          if (!_ensuredFamilyForSession) {
+            _ensuredFamilyForSession = true;
+            unawaited(
+              FirestoreFamilyRepository().getFamilyGroup().then<void>(
+                (_) {},
+                onError: (Object e) {
+                  debugPrint('FoodSave: tự khởi tạo gia đình thất bại: $e');
+                },
+              ),
+            );
+          }
           return;
         }
 

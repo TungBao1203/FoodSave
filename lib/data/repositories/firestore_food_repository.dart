@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/food_model.dart';
+import 'firestore_family_repository.dart';
 import 'food_repository.dart';
 
 /// Lưu thực phẩm theo gia đình đang hoạt động.
@@ -21,6 +22,7 @@ class FirestoreFoodRepository implements IFoodRepository {
   final FirebaseAuth _auth;
 
   /// Xác định đúng gia đình hiện tại của người đăng nhập.
+  /// Nếu tài khoản mới chưa có `familyId`, tự động khởi tạo nhóm mặc định "Nhà mình".
   Future<String> getActiveFamilyId() async {
     final user = _auth.currentUser;
 
@@ -28,8 +30,14 @@ class FirestoreFoodRepository implements IFoodRepository {
       throw StateError('Vui lòng đăng nhập để sử dụng tủ lạnh.');
     }
 
-    final userDoc = await _db.collection('users').doc(user.uid).get();
-    final familyId = userDoc.data()?['familyId'];
+    var userDoc = await _db.collection('users').doc(user.uid).get();
+    var familyId = userDoc.data()?['familyId'];
+
+    if (familyId is! String || familyId.trim().isEmpty) {
+      await FirestoreFamilyRepository().getFamilyGroup();
+      userDoc = await _db.collection('users').doc(user.uid).get();
+      familyId = userDoc.data()?['familyId'];
+    }
 
     if (familyId is! String || familyId.trim().isEmpty) {
       throw StateError(
@@ -37,7 +45,26 @@ class FirestoreFoodRepository implements IFoodRepository {
       );
     }
 
-    final familyDoc = await _db.collection('families').doc(familyId).get();
+    var familyDoc = await _db.collection('families').doc(familyId).get();
+    final initialMembers = familyDoc.data()?['memberIds'];
+    final isValidMember = familyDoc.exists &&
+        initialMembers is List &&
+        initialMembers.contains(user.uid);
+
+    if (!isValidMember) {
+      await FirestoreFamilyRepository().getFamilyGroup();
+      userDoc = await _db.collection('users').doc(user.uid).get();
+      familyId = userDoc.data()?['familyId'];
+      if (familyId is String && familyId.trim().isNotEmpty) {
+        familyDoc = await _db.collection('families').doc(familyId).get();
+      }
+    }
+
+    if (familyId is! String || familyId.trim().isEmpty) {
+      throw StateError(
+        'Tài khoản chưa có gia đình đang hoạt động.',
+      );
+    }
 
     if (!familyDoc.exists) {
       throw StateError('Gia đình không còn tồn tại.');

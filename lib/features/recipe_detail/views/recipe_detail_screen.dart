@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/models/recipe_model.dart';
 import '../../../data/repositories/firestore_recipe_service.dart';
+import '../../../shared/data/food_repository.dart';
+import '../../../shared/models/food_item.dart';
+import '../services/food_availability.dart';
 import '../viewmodels/recipe_detail_viewmodel.dart';
 import '../widgets/ingredient_item_widget.dart';
 import '../widgets/cooking_step_widget.dart';
 import '../widgets/recipe_stats_row.dart';
-import '../widgets/cooking_timer_modal.dart';
 
 class RecipeDetailScreen extends StatefulWidget {
   final String? recipeId;
@@ -42,25 +45,12 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     super.dispose();
   }
 
-  // Mở hẹn giờ nấu ăn
-  void _openCookingTimer(String title, int minutes) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => CookingTimerModal(
-        recipeTitle: title,
-        initialMinutes: minutes,
-      ),
-    );
-  }
-
   // Lưu lịch sử nấu ăn & cộng điểm thưởng gia đình lên Firestore rồi hiển thị chúc mừng
   Future<void> _handleCompleteCooking(
     BuildContext context,
     RecipeModel recipe,
   ) async {
-    final result = await _viewModel.completeCooking();
+    final result = await _viewModel.completeCooking(matchedRecipe: recipe);
     if (!context.mounted || result == null) return;
     _showCookingCompletedDialog(context, recipe, result);
   }
@@ -227,10 +217,21 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    List<FoodItem> liveFoods = const [];
+    try {
+      liveFoods = context.watch<FoodRepository>().items;
+    } catch (_) {}
+
     return AnimatedBuilder(
       animation: _viewModel,
       builder: (context, _) {
-        final recipe = _viewModel.recipe;
+        final rawRecipe = _viewModel.recipe;
+        final recipe = rawRecipe == null
+            ? null
+            : FoodAvailability.match(rawRecipe, liveFoods);
+        final checkedIndices = recipe == null
+            ? const <int>{}
+            : _viewModel.resolveCheckedIndices(recipe);
 
         return Scaffold(
           appBar: AppBar(
@@ -323,14 +324,10 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                       ),
                       const SizedBox(height: 14),
 
-                      // Stats Row (Thời gian nấu hẹn giờ & Khẩu phần ăn co giãn)
+                      // Stats Row (Thời gian nấu & Khẩu phần ăn co giãn)
                       RecipeStatsRow(
                         cookTimeMinutes: recipe.cookTimeMinutes,
                         servings: _viewModel.currentServings,
-                        onTimerTap: () => _openCookingTimer(
-                          recipe.title,
-                          recipe.cookTimeMinutes,
-                        ),
                         onDecreaseServings: _viewModel.decreaseServings,
                         onIncreaseServings: _viewModel.increaseServings,
                       ),
@@ -421,8 +418,7 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                             // List of ingredients (co giãn chính xác theo số người)
                             ...List.generate(recipe.ingredients.length, (index) {
                               final ingredient = recipe.ingredients[index];
-                              final isChecked = _viewModel.checkedIngredientIndices
-                                  .contains(index);
+                              final isChecked = checkedIndices.contains(index);
                               final scaledIngredient = ingredient.copyWith(
                                 amount: _viewModel.getScaledAmount(ingredient.amount),
                               );
@@ -430,7 +426,10 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                               return IngredientItemWidget(
                                 ingredient: scaledIngredient,
                                 isChecked: isChecked,
-                                onTap: () => _viewModel.toggleIngredient(index),
+                                onTap: () => _viewModel.toggleIngredient(
+                                  index,
+                                  matchedRecipe: recipe,
+                                ),
                               );
                             }),
                           ],
@@ -456,48 +455,51 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                           description: recipe.steps[index],
                         );
                       }),
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 12),
 
                       // Nút Đã nấu xong (Lưu lịch sử nấu & cộng điểm thưởng gia đình lên Firestore)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8, bottom: 20),
-                        child: SizedBox(
-                          width: double.infinity,
-                          height: 48,
-                          child: ElevatedButton.icon(
-                            onPressed: _viewModel.isCompletingCooking
-                                ? null
-                                : () => _handleCompleteCooking(context, recipe),
-                            icon: _viewModel.isCompletingCooking
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
+                      SafeArea(
+                        top: false,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 36),
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: 48,
+                            child: ElevatedButton.icon(
+                              onPressed: _viewModel.isCompletingCooking
+                                  ? null
+                                  : () => _handleCompleteCooking(context, recipe),
+                              icon: _viewModel.isCompletingCooking
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.task_alt_rounded,
                                       color: Colors.white,
+                                      size: 19,
                                     ),
-                                  )
-                                : const Icon(
-                                    Icons.task_alt_rounded,
-                                    color: Colors.white,
-                                    size: 19,
-                                  ),
-                            label: Text(
-                              _viewModel.isCompletingCooking
-                                  ? 'Đang lưu thành tích...'
-                                  : 'Đã nấu xong',
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                                letterSpacing: 0.2,
+                              label: Text(
+                                _viewModel.isCompletingCooking
+                                    ? 'Đang lưu thành tích...'
+                                    : 'Đã nấu xong',
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                  letterSpacing: 0.2,
+                                ),
                               ),
-                            ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primary,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
                               ),
                             ),
                           ),

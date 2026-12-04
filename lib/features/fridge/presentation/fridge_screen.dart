@@ -104,7 +104,7 @@ class ScannerEntryScreen extends StatelessWidget {
       context.read<shared.FoodRepository>(),
     );
 
-    return ScannerScreen(
+    return const ScannerScreen(
       onConfirmWithImage: FoodIntegrationState.saveScan,
     );
   }

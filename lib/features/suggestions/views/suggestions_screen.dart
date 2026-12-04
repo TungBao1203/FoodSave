@@ -283,6 +283,67 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
                         ),
                         const SizedBox(height: 14),
 
+                        // Thông báo nhắc khi tủ lạnh gia đình hiện đang trống (0 nguyên liệu)
+                        if (_viewModel.fridgeItemCount == 0) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 11,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFFBEB),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: const Color(0xFFFDE68A)),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.kitchen_outlined,
+                                  color: Color(0xFFD97706),
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 10),
+                                const Expanded(
+                                  child: Text(
+                                    'Tủ lạnh gia đình hiện đang trống. Thêm thực phẩm để gợi ý món khớp nguyên liệu có sẵn!',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xFF92400E),
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                TextButton(
+                                  onPressed: () => context.push(Routes.addFood),
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
+                                    ),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    backgroundColor: const Color(0xFFFEF3C7),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  child: const Text(
+                                    '+ Thêm',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFFB45309),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+
                         // 2. THẺ MÓN NỔI BẬT: Nằm ngay sau bộ lọc, rất hút mắt
                         if (_viewModel.featuredRecipe != null)
                           FeaturedRecipeCard(
