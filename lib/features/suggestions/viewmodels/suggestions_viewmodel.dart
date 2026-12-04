@@ -3,13 +3,18 @@ import '../../../core/constants/app_constants.dart';
 import '../../../data/models/recipe_model.dart';
 import '../../../data/models/food_model.dart';
 import '../../../data/repositories/recipe_repository.dart';
-import '../../../data/repositories/family_repository.dart';
+import '../../../shared/data/food_repository.dart' as shared;
+import '../../fridge/data/food_shared_adapter.dart';
 
 class SuggestionsViewModel extends ChangeNotifier {
   final IRecipeRepository _recipeRepository;
+  final shared.FoodRepository _foodRepository;
 
-  SuggestionsViewModel({IRecipeRepository? recipeRepository})
-      : _recipeRepository = recipeRepository ?? RecipeRepository();
+  SuggestionsViewModel({
+    IRecipeRepository? recipeRepository,
+    required shared.FoodRepository foodRepository,
+  })  : _recipeRepository = recipeRepository ?? RecipeRepository(),
+        _foodRepository = foodRepository;
 
   bool _isLoading = false;
   bool get isLoading => _isLoading;
@@ -116,7 +121,7 @@ class SuggestionsViewModel extends ChangeNotifier {
 
   // Lấy danh sách thực phẩm trong tủ lạnh phục vụ AI gợi ý
   Future<List<FoodModel>> getFridgeFoods() async {
-    return await FamilyRepository().getSharedFridgeData();
+    return _foodRepository.items.map(FoodSharedAdapter.toLegacy).toList();
   }
 
   // Gọi AI sáng tạo món mới dựa trên nguyên liệu và phong cách được chọn

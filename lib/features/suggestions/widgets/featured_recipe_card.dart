@@ -42,7 +42,8 @@ class FeaturedRecipeCard extends StatelessWidget {
                 errorBuilder: (context, error, stackTrace) => Container(
                   color: AppColors.primaryContainer,
                   child: const Center(
-                    child: Icon(Icons.restaurant, size: 48, color: AppColors.primary),
+                    child: Icon(Icons.restaurant,
+                        size: 48, color: AppColors.primary),
                   ),
                 ),
               ),

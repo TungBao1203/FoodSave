@@ -6,6 +6,7 @@ import '../viewmodels/recipe_detail_viewmodel.dart';
 import '../widgets/ingredient_item_widget.dart';
 import '../widgets/cooking_step_widget.dart';
 import '../widgets/recipe_stats_row.dart';
+import '../widgets/cooking_timer_modal.dart';
 
 class RecipeDetailScreen extends StatefulWidget {
   final String? recipeId;
@@ -39,6 +40,19 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
   void dispose() {
     _viewModel.dispose();
     super.dispose();
+  }
+
+  // Mở hẹn giờ nấu ăn
+  void _openCookingTimer(String title, int minutes) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => CookingTimerModal(
+        recipeTitle: title,
+        initialMinutes: minutes,
+      ),
+    );
   }
 
   // Lưu lịch sử nấu ăn & cộng điểm thưởng gia đình lên Firestore rồi hiển thị chúc mừng
@@ -309,10 +323,14 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                       ),
                       const SizedBox(height: 14),
 
-                      // Stats Row (Thời gian nấu & Khẩu phần ăn co giãn)
+                      // Stats Row (Thời gian nấu hẹn giờ & Khẩu phần ăn co giãn)
                       RecipeStatsRow(
                         cookTimeMinutes: recipe.cookTimeMinutes,
                         servings: _viewModel.currentServings,
+                        onTimerTap: () => _openCookingTimer(
+                          recipe.title,
+                          recipe.cookTimeMinutes,
+                        ),
                         onDecreaseServings: _viewModel.decreaseServings,
                         onIncreaseServings: _viewModel.increaseServings,
                       ),

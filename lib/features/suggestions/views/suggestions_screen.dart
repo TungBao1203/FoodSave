@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/router/routes.dart';
-import '../../../data/models/food_model.dart';
+import '../../../data/models/food_model.dart' hide ExpiryStatus;
 import '../../../data/models/recipe_model.dart';
 import '../../../data/repositories/firestore_recipe_service.dart';
 import '../../../shared/data/food_repository.dart';
@@ -29,7 +29,9 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
   @override
   void initState() {
     super.initState();
-    _viewModel = SuggestionsViewModel();
+    _viewModel = SuggestionsViewModel(
+      foodRepository: context.read<FoodRepository>(),
+    );
     _viewModel.loadData();
   }
 

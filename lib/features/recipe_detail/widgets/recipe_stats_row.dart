@@ -5,6 +5,7 @@ class RecipeStatsRow extends StatelessWidget {
   final int cookTimeMinutes;
   final String? difficulty;
   final int servings;
+  final VoidCallback? onTimerTap;
   final VoidCallback? onDecreaseServings;
   final VoidCallback? onIncreaseServings;
 
@@ -13,6 +14,7 @@ class RecipeStatsRow extends StatelessWidget {
     required this.cookTimeMinutes,
     this.difficulty,
     required this.servings,
+    this.onTimerTap,
     this.onDecreaseServings,
     this.onIncreaseServings,
   });
@@ -21,32 +23,51 @@ class RecipeStatsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        // Badge 1: Thời gian nấu ước tính
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: AppColors.surfaceVariant,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.borderLight),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.access_time_rounded,
-                size: 16,
-                color: AppColors.primary,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                '$cookTimeMinutes phút',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
+        // Badge 1: Thời gian nấu (Bấm vào để mở bộ đếm giờ con lăn)
+        InkWell(
+          onTap: onTimerTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceVariant,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.borderLight),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.access_time_rounded,
+                  size: 16,
+                  color: AppColors.primary,
                 ),
-              ),
-            ],
+                const SizedBox(width: 6),
+                Text(
+                  '$cookTimeMinutes phút',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                if (onTimerTap != null) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: const BoxDecoration(
+                      color: AppColors.primaryLight,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.timer_outlined,
+                      size: 13,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
 
@@ -74,7 +95,9 @@ class RecipeStatsRow extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: servings > 1 ? Colors.white : Colors.transparent,
                       borderRadius: BorderRadius.circular(10),
-                      border: servings > 1 ? Border.all(color: AppColors.borderLight) : null,
+                      border: servings > 1
+                          ? Border.all(color: AppColors.borderLight)
+                          : null,
                     ),
                     child: Center(
                       child: Icon(
@@ -116,7 +139,9 @@ class RecipeStatsRow extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: servings < 12 ? Colors.white : Colors.transparent,
                       borderRadius: BorderRadius.circular(10),
-                      border: servings < 12 ? Border.all(color: AppColors.borderLight) : null,
+                      border: servings < 12
+                          ? Border.all(color: AppColors.borderLight)
+                          : null,
                     ),
                     child: Center(
                       child: Icon(
