@@ -31,7 +31,7 @@ function initFirebase() {
 
 const db = initFirebase();
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '30mb' }));
 
 // Health check cho Render / Uptime monitor
 app.get('/health', (_req, res) => {
@@ -710,6 +710,511 @@ app.get('/api/recipe-image', async (req, res) => {
       ok: false,
       reason: 'fetch_error',
       imageUrl: null,
+    });
+  }
+});
+
+// ============================================================================
+// AI NHẬN DIỆN & SO SÁNH TÌNH TRẠNG THỰC PHẨM (Màn 06 - Thành viên 2)
+// Đặt trên Render (US/Singapore) để không bị Google Gemini chặn khu vực như Edge HKG
+// ============================================================================
+const SUPPORTED_AI_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_AI_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
+
+function validateAiImage(imageBase64, mimeType) {
+  if (!SUPPORTED_AI_MIMES.has(mimeType)) {
+    throw new Error('Định dạng ảnh không được hỗ trợ.');
+  }
+  if (
+    typeof imageBase64 !== 'string' ||
+    imageBase64.length === 0 ||
+    imageBase64.length > 14_000_000 ||
+    !/^[A-Za-z0-9+/]*={0,2}$/.test(imageBase64) ||
+    imageBase64.length % 4 !== 0
+  ) {
+    throw new Error('Dữ liệu ảnh Base64 không hợp lệ.');
+  }
+  const padding = imageBase64.endsWith('==')
+    ? 2
+    : imageBase64.endsWith('=')
+      ? 1
+      : 0;
+  const decodedSize = (imageBase64.length / 4) * 3 - padding;
+  if (decodedSize > MAX_AI_IMAGE_BYTES) {
+    throw new Error('Ảnh vượt quá 10 MB.');
+  }
+  return { imageBase64, mimeType };
+}
+
+function parseJsonFromGeminiText(rawText) {
+  const cleaned = String(rawText || '')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  return JSON.parse(cleaned);
+}
+
+function normalizeRecognizedItems(data) {
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    !Array.isArray(data.items) ||
+    data.items.length > 20
+  ) {
+    throw new Error('AI trả về danh sách không hợp lệ.');
+  }
+
+  return data.items
+    .filter(
+      (item) =>
+        item &&
+        typeof item.name === 'string' &&
+        item.name.trim().length > 0
+    )
+    .map((item) => ({
+      name: item.name.trim().slice(0, 120),
+      category:
+        typeof item.category === 'string'
+          ? item.category.trim().slice(0, 80)
+          : 'Khác',
+      quantity:
+        typeof item.quantity === 'number' &&
+        Number.isFinite(item.quantity) &&
+        item.quantity > 0
+          ? item.quantity
+          : null,
+      unit:
+        typeof item.unit === 'string'
+          ? item.unit.trim().slice(0, 30)
+          : null,
+      confidence:
+        typeof item.confidence === 'number' &&
+        item.confidence >= 0 &&
+        item.confidence <= 1
+          ? item.confidence
+          : null,
+      expiryDate: null,
+    }));
+}
+
+async function callGeminiVisionParts(parts, apiKey) {
+  const preferredModel = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+  const models = Array.from(new Set([preferredModel, 'gemini-2.5-flash', 'gemini-2.0-flash']));
+
+  let lastStatus = 502;
+  let lastGoogleErr = '';
+
+  for (const model of models) {
+    const url =
+      'https://generativelanguage.googleapis.com/v1beta/models/' +
+      encodeURIComponent(model) +
+      ':generateContent';
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 35000);
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: 'application/json',
+          },
+        }),
+        signal: controller.signal,
+      });
+
+      if (response.status === 429) {
+        return { ok: false, status: 429, error: 'Gemini đã vượt giới hạn sử dụng.' };
+      }
+
+      if (!response.ok) {
+        let errText = '';
+        try {
+          errText = (await response.text()).slice(0, 300);
+        } catch (_) {}
+        console.error(`[FoodAI] Model ${model} lỗi HTTP ${response.status}:`, errText);
+        lastStatus = response.status === 401 || response.status === 403 ? 502 : 502;
+        lastGoogleErr = errText;
+        continue;
+      }
+
+      const data = await response.json();
+      const text = data?.candidates?.[0]?.content?.parts
+        ?.map((part) => part.text || '')
+        .join('');
+
+      if (!text) {
+        console.warn(`[FoodAI] Model ${model} trả về nội dung rỗng.`);
+        continue;
+      }
+
+      return { ok: true, status: 200, text };
+    } catch (err) {
+      console.error(`[FoodAI] Model ${model} exception:`, err?.message || err);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return {
+    ok: false,
+    status: lastStatus,
+    error: lastGoogleErr
+      ? 'Gemini không xử lý được yêu cầu lúc này.'
+      : 'Backend AI đang gặp sự cố.',
+  };
+}
+
+app.post('/recognize', async (req, res) => {
+  try {
+    await verifyFirebaseBearer(req);
+  } catch (_) {
+    return res.status(401).json({ error: 'Firebase ID token không hợp lệ.' });
+  }
+
+  const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!geminiKey) {
+    console.error('[FoodAI] Thiếu biến môi trường GEMINI_API_KEY trên Render.');
+    return res.status(502).json({
+      error: 'Server chưa cấu hình GEMINI_API_KEY.',
+    });
+  }
+
+  let validated;
+  try {
+    validated = validateAiImage(req.body?.imageBase64, req.body?.mimeType);
+  } catch (err) {
+    return res.status(400).json({ error: err?.message || 'Ảnh gửi lên không hợp lệ.' });
+  }
+
+  const prompt = `
+Bạn là hệ thống hỗ trợ nhận diện thực phẩm FoodSave.
+
+Phân tích hình ảnh và nhận diện các thực phẩm nhìn thấy rõ.
+
+Trả về JSON object với trường "items" là danh sách,
+mỗi phần tử gồm:
+- name: tên thực phẩm tiếng Việt
+- category: danh mục tiếng Việt
+- quantity: số lượng nếu có thể xác định, ngược lại null
+- unit: đơn vị nếu có thể xác định, ngược lại null
+- confidence: độ tin cậy 0 đến 1, nếu không rõ thì null
+
+Quy tắc:
+- Không bịa ra thực phẩm không nhìn thấy.
+- Không tự suy đoán hạn sử dụng.
+- Không tự khẳng định thực phẩm an toàn để ăn.
+- Nếu không nhận diện được, trả về {"items":[]}.
+- Chỉ trả về JSON, tối đa 20 thực phẩm.
+`;
+
+  const result = await callGeminiVisionParts(
+    [
+      { text: prompt },
+      {
+        inline_data: {
+          mime_type: validated.mimeType,
+          data: validated.imageBase64,
+        },
+      },
+    ],
+    geminiKey
+  );
+
+  if (!result.ok) {
+    return res.status(result.status).json({ error: result.error });
+  }
+
+  try {
+    const parsed = parseJsonFromGeminiText(result.text);
+    const items = normalizeRecognizedItems(parsed);
+    return res.status(200).json({ items });
+  } catch (err) {
+    console.error('[FoodAI] Lỗi parse JSON /recognize:', err?.message || err);
+    return res.status(502).json({ error: 'Gemini trả về cấu trúc không hợp lệ.' });
+  }
+});
+
+app.post('/compare', async (req, res) => {
+  try {
+    await verifyFirebaseBearer(req);
+  } catch (_) {
+    return res.status(401).json({ error: 'Firebase ID token không hợp lệ.' });
+  }
+
+  const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!geminiKey) {
+    console.error('[FoodAI] Thiếu biến môi trường GEMINI_API_KEY trên Render.');
+    return res.status(502).json({
+      error: 'Server chưa cấu hình GEMINI_API_KEY.',
+    });
+  }
+
+  let before;
+  let after;
+  try {
+    before = validateAiImage(
+      req.body?.beforeImageBase64,
+      req.body?.beforeMimeType
+    );
+    after = validateAiImage(
+      req.body?.afterImageBase64,
+      req.body?.afterMimeType
+    );
+  } catch (err) {
+    return res.status(400).json({ error: err?.message || 'Hai ảnh gửi lên không hợp lệ.' });
+  }
+
+  const prompt = `
+Đây là hai ảnh của cùng một thực phẩm, chụp tại hai thời điểm.
+
+Ảnh 1 là ảnh ban đầu. Ảnh 2 là ảnh hiện tại.
+
+Hãy so sánh những đặc điểm NHÌN THẤY ĐƯỢC:
+màu sắc, bề mặt, hình dạng, dấu hiệu mốc hoặc hư hỏng
+có thể quan sát.
+
+Chỉ trả về JSON object:
+{
+  "summary": "Nhận xét ngắn bằng tiếng Việt",
+  "visibleChanges": ["Thay đổi quan sát được"]
+}
+
+Quy tắc:
+- Không suy đoán mùi, vi khuẩn hoặc chất lượng bên trong.
+- Không khẳng định thực phẩm an toàn để ăn.
+- Nếu ảnh không đủ rõ, phải nói không thể đánh giá.
+- Không bịa ra sự thay đổi không nhìn thấy.
+- Tối đa 8 thay đổi.
+`;
+
+  const result = await callGeminiVisionParts(
+    [
+      { text: prompt },
+      {
+        inline_data: {
+          mime_type: before.mimeType,
+          data: before.imageBase64,
+        },
+      },
+      {
+        inline_data: {
+          mime_type: after.mimeType,
+          data: after.imageBase64,
+        },
+      },
+    ],
+    geminiKey
+  );
+
+  if (!result.ok) {
+    return res.status(result.status).json({ error: result.error });
+  }
+
+  try {
+    const parsed = parseJsonFromGeminiText(result.text);
+    if (
+      typeof parsed.summary !== 'string' ||
+      !Array.isArray(parsed.visibleChanges)
+    ) {
+      throw new Error('Invalid comparison response');
+    }
+
+    return res.status(200).json({
+      summary: parsed.summary.slice(0, 1000),
+      visibleChanges: parsed.visibleChanges
+        .filter((x) => typeof x === 'string')
+        .slice(0, 8)
+        .map((x) => x.slice(0, 250)),
+      requiresHumanReview: true,
+      warning:
+        'Kết quả AI chỉ mang tính tham khảo. ' +
+        'Không thể xác định an toàn thực phẩm chỉ từ ảnh.',
+    });
+  } catch (err) {
+    console.error('[FoodAI] Lỗi parse JSON /compare:', err?.message || err);
+    return res.status(502).json({
+      error: 'Gemini trả về dữ liệu so sánh không hợp lệ.',
+    });
+  }
+});
+
+// ============================================================================
+// AI CHEF GỢI Ý MÓN ĂN THẬT QUA GOOGLE GEMINI (Màn 07 & 08 - Thành viên 3)
+// Chạy qua Render server để bảo mật GEMINI_API_KEY & không bị lỗi khu vực
+// ============================================================================
+app.post('/api/generate-recipe', async (req, res) => {
+  const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!geminiKey) {
+    console.error('[RecipeAI] Thiếu biến môi trường GEMINI_API_KEY trên Render.');
+    return res.status(502).json({
+      ok: false,
+      error: 'Server chưa cấu hình GEMINI_API_KEY.',
+    });
+  }
+
+  const rawFoods = Array.isArray(req.body?.foods) ? req.body.foods : [];
+  const preference = String(req.body?.preference || '').trim().slice(0, 120);
+  const excludeUrls = Array.isArray(req.body?.excludeImageUrls)
+    ? req.body.excludeImageUrls.map((u) => String(u).trim()).filter(Boolean)
+    : [];
+
+  if (rawFoods.length === 0) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Cần chọn ít nhất 1 nguyên liệu từ tủ lạnh.',
+    });
+  }
+
+  const availableIngredients = rawFoods
+    .slice(0, 20)
+    .map((f) => {
+      const name = String(f?.name || '').trim().slice(0, 80);
+      const qty = f?.quantity ?? 1;
+      const unit = String(f?.unit || '').trim().slice(0, 20);
+      const expiring = f?.isExpiringSoon ? ' (⚠️ CẬN DATE - CẦN ƯU TIÊN NẤU)' : '';
+      return `- ${name}: ${qty} ${unit}${expiring}`;
+    })
+    .join('\n');
+
+  const styleText = preference
+    ? `Phong cách món ăn mong muốn: ${preference}.`
+    : 'Phong cách món ăn: Đậm đà, thơm ngon, chuẩn cơm nhà Việt Nam.';
+
+  const prompt = `
+Bạn là chuyên gia ẩm thực và đầu bếp Việt Nam tài năng của ứng dụng FoodSave - Ứng dụng quản lý thực phẩm và gợi ý món ăn chống lãng phí.
+Dưới đây là danh sách thực phẩm người dùng ĐÃ TỰ TAY CHỌN từ tủ lạnh:
+${availableIngredients}
+
+${styleText}
+
+RÀNG BUỘC BẮT BUỘC (QUAN TRỌNG NHẤT):
+1. Món ăn tạo ra BẮT BUỘC PHẢI DÙNG CÁC NGUYÊN LIỆU ĐÃ CHỌN Ở TRÊN LÀM NGUYÊN LIỆU CHÍNH. Tuyệt đối không được bỏ sót nguyên liệu đã chọn hay tạo ra món ăn không cần đến nguyên liệu đó!
+2. Phối hợp linh hoạt và thông minh giữa nguyên liệu đã chọn và phong cách mong muốn:
+   - Nếu nguyên liệu là trái cây (ví dụ Táo, Chuối, Xoài, Cam...) hãy tạo món phù hợp thật sự với trái cây đó (vd: Táo áp chảo mật ong quế, Salad táo sữa chua, Bánh táo...) chứ tuyệt đối không bịa sang bí đỏ hay thịt cá không liên quan.
+   - Nếu món ăn cần thêm gia vị hoặc nguyên liệu phụ chưa có trong danh sách đã chọn, đánh dấu "isAvailable": false cho nguyên liệu đó.
+
+YÊU CẦU ĐỊNH DẠNG: Chỉ trả về ĐÚNG JSON thuần theo cấu trúc sau:
+{
+  "title": "Tên món ăn tiếng Việt hấp dẫn",
+  "imageQuery": "Short English dish name 2-5 words for Unsplash photo search (e.g. caramelized cinnamon apples, tomato egg stir fry)",
+  "description": "Mô tả ngắn gọn 2 câu về hương vị món ăn và lý do tận dụng nguyên liệu trong tủ.",
+  "cookTimeMinutes": 20,
+  "difficulty": "Dễ",
+  "servings": 2,
+  "priorityTag": "✨ Sinh bởi AI Gemini",
+  "tags": ["Tất cả", "Nấu nhanh", "Ưu tiên nấu trước"],
+  "ingredients": [
+    {
+      "name": "Tên nguyên liệu",
+      "amount": "định lượng cụ thể",
+      "isAvailable": true,
+      "isExpiringSoon": true
+    }
+  ],
+  "steps": [
+    "Bước 1: ...",
+    "Bước 2: ...",
+    "Bước 3: ..."
+  ]
+}
+`;
+
+  const result = await callGeminiVisionParts([{ text: prompt }], geminiKey);
+  if (!result.ok) {
+    return res.status(result.status).json({
+      ok: false,
+      error: result.error,
+    });
+  }
+
+  try {
+    const parsed = parseJsonFromGeminiText(result.text);
+    const title = String(parsed?.title || '').trim();
+    if (!title) {
+      throw new Error('Thiếu tên món ăn từ Gemini.');
+    }
+
+    // Tự tìm ảnh thật trên Unsplash ngay tại server để giảm thêm 1 lượt gọi mạng từ điện thoại
+    let imageUrl = '';
+    const imageQuery = String(parsed?.imageQuery || '').trim().slice(0, 100);
+    const unsplashKey = (process.env.UNSPLASH_ACCESS_KEY || '').trim();
+    const pexelsKey = (process.env.PEXELS_API_KEY || '').trim();
+    if (imageQuery && (unsplashKey || pexelsKey)) {
+      try {
+        const excludeSet = new Set(excludeUrls);
+        const normalizedQuery = imageQuery.toLowerCase();
+        let photos = getCachedPhotos(normalizedQuery);
+        if (!photos) {
+          if (unsplashKey) {
+            photos = await searchUnsplashPhotos(imageQuery, unsplashKey);
+          }
+          if ((!photos || photos.length === 0) && pexelsKey) {
+            photos = await searchPexelsPhotos(imageQuery, pexelsKey);
+          }
+          if (photos && photos.length > 0) {
+            setCachedPhotos(normalizedQuery, photos);
+          }
+        }
+        if (photos && photos.length > 0) {
+          const fresh = photos.filter((p) => !excludeSet.has(p.url));
+          const pool = fresh.length > 0 ? fresh : photos;
+          const picked = pool[Math.floor(Math.random() * Math.min(pool.length, 5))];
+          imageUrl = picked.url;
+        }
+      } catch (imgErr) {
+        console.warn('[RecipeAI] Bỏ qua lỗi tìm ảnh động:', imgErr?.message || imgErr);
+      }
+    }
+
+    const ingredients = (Array.isArray(parsed.ingredients) ? parsed.ingredients : [])
+      .filter((item) => item && typeof item.name === 'string' && item.name.trim())
+      .map((item) => ({
+        name: item.name.trim().slice(0, 120),
+        amount: String(item.amount || 'vừa đủ').trim().slice(0, 60),
+        isAvailable: item.isAvailable !== false,
+        isExpiringSoon: item.isExpiringSoon === true,
+      }));
+
+    const steps = (Array.isArray(parsed.steps) ? parsed.steps : [])
+      .map((s) => String(s || '').trim())
+      .filter(Boolean);
+
+    const tags = (Array.isArray(parsed.tags) ? parsed.tags : ['Tất cả', 'Nấu nhanh'])
+      .map((t) => String(t || '').trim())
+      .filter(Boolean);
+
+    return res.status(200).json({
+      ok: true,
+      source: 'gemini-live',
+      recipe: {
+        title,
+        imageQuery,
+        imageUrl,
+        description: String(
+          parsed.description || 'Món ăn thơm ngon do AI Gemini sáng tạo từ tủ lạnh.'
+        ).trim(),
+        cookTimeMinutes: Number(parsed.cookTimeMinutes) || 20,
+        difficulty: String(parsed.difficulty || 'Dễ').trim(),
+        servings: Number(parsed.servings) || 2,
+        priorityTag: String(parsed.priorityTag || '✨ Sinh bởi AI Gemini').trim(),
+        tags,
+        ingredients,
+        steps,
+      },
+    });
+  } catch (err) {
+    console.error('[RecipeAI] Lỗi parse JSON từ Gemini:', err?.message || err);
+    return res.status(502).json({
+      ok: false,
+      error: 'Gemini trả về dữ liệu công thức không hợp lệ.',
     });
   }
 });

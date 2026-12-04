@@ -165,7 +165,10 @@ class _ScannerScreenState extends State<ScannerScreen> {
     }
   }
 
-  static const _aiEndpoint = String.fromEnvironment('FOODSAVE_AI_ENDPOINT');
+  static const _aiEndpoint = String.fromEnvironment(
+    'FOODSAVE_AI_ENDPOINT',
+    defaultValue: 'https://foodsave-w99s.onrender.com/recognize',
+  );
 
   Future<void> _analyzeWithAi() async {
     final bytes = _imageBytes;
@@ -258,11 +261,13 @@ class _ScannerScreenState extends State<ScannerScreen> {
         title: const Text('Quét thực phẩm'),
         centerTitle: true,
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: ListView(
-            padding: const EdgeInsets.all(20),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
             children: [
               const Text(
                 'Nhận diện thực phẩm',
@@ -434,6 +439,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

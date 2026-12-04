@@ -24,6 +24,7 @@ Server này nhận Webhook báo có từ **SePay (TPBank)** và tự động kí
    - `SEPAY_WEBHOOK_API_KEY` = tự đặt 1 chuỗi bí mật (vd: `foodsave_secret_2026`)
    - `FIREBASE_SERVICE_ACCOUNT_JSON` = dán toàn bộ nội dung file JSON ở Bước 1.
    - `UNSPLASH_ACCESS_KEY` = Access Key miễn phí từ [unsplash.com/developers](https://unsplash.com/developers) để endpoint `GET /api/recipe-image` tìm ảnh món ăn động cho món AI Gemini (có cache 30 phút, fallback về ảnh sẵn nếu bỏ trống).
+   - `GEMINI_API_KEY` = Khóa Google Gemini API từ [aistudio.google.com/apikey](https://aistudio.google.com/apikey) cho 2 endpoint `POST /recognize` & `POST /compare` (quét & so sánh thực phẩm AI — đặt trên Render Mỹ/Singapore không bị chặn khu vực).
    - `EMAIL_WEBHOOK_URL` & `EMAIL_WEBHOOK_SECRET` *(nếu bật OTP đổi email qua Google Apps Script)*.
 5. Bấm **Deploy Web Service**. Chờ ~1 phút để nhận URL dạng:
    `https://foodsave-payment-xxxx.onrender.com`

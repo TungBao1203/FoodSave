@@ -50,7 +50,10 @@ class _FoodConditionScreenState extends State<FoodConditionScreen> {
   bool _isComparing = false;
   FoodComparisonResult? _comparison;
 
-  static const _endpoint = String.fromEnvironment('FOODSAVE_AI_ENDPOINT');
+  static const _endpoint = String.fromEnvironment(
+    'FOODSAVE_AI_ENDPOINT',
+    defaultValue: 'https://foodsave-w99s.onrender.com/recognize',
+  );
   String? _errorMessage;
 
   @override
@@ -410,9 +413,11 @@ class _FoodConditionScreenState extends State<FoodConditionScreen> {
         title: const Text('Kiểm tra tình trạng thực phẩm'),
         centerTitle: true,
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -562,6 +567,7 @@ class _FoodConditionScreenState extends State<FoodConditionScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

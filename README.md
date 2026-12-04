@@ -151,7 +151,7 @@ backend/                                         # Hạ tầng bảo mật & AI 
     └── test/worker.test.js                      # Unit test Worker
 
 payment_server/                                  # Backend Node.js (deploy trên Render)
-├── index.js                                     # Webhook SePay VietQR, OTP đổi email & tìm ảnh món ăn Unsplash/Pexels
+├── index.js                                     # Webhook SePay VietQR, OTP đổi email, ảnh động Unsplash & AI /recognize, /compare
 ├── package.json                                 # Khai báo phụ thuộc (express, firebase-admin, dotenv)
 ├── .env.example                                 # Mẫu biến môi trường (không chứa khóa bí mật)
 └── README.md                                    # Hướng dẫn cấu hình & triển khai server
