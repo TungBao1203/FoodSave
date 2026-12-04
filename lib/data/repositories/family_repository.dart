@@ -6,11 +6,15 @@ abstract class IFamilyRepository {
   Future<FamilyGroupModel> getFamilyGroup();
   Future<List<FamilyGroupModel>> getUserFamilyGroups();
   Future<FamilyGroupModel> joinGroupByCode(String inviteCode);
-  Future<FamilyGroupModel> createGroup(String name);
+  Future<FamilyGroupModel> createGroup(
+    String name, {
+    String iconKey = FamilyGroupIcons.defaultKey,
+  });
   Future<void> selectActiveGroup(String groupId);
   Future<bool> removeMember(String memberId);
   Future<bool> deleteGroup();
-  Future<bool> leaveGroup({String? groupId});
+  Future<bool> leaveGroup({String? groupId, String? newOwnerUid});
+  Future<bool> transferOwnership(String newOwnerUid);
   Future<String> generateInviteLink(String method);
   Future<bool> inviteByPhone(String phone);
   Future<bool> inviteByEmail(String email);
@@ -19,7 +23,7 @@ abstract class IFamilyRepository {
   Future<void> acceptInvitation(String invitationId);
   Future<void> declineInvitation(String invitationId);
   Future<void> cancelInvitation(String invitationId);
-  Future<void> updateGroupName(String newName);
+  Future<void> updateGroupName(String newName, {String? iconKey});
   Future<void> updateCurrentUserName(String newName);
   Future<void> updateCurrentUserAvatarColor(Color newColor);
   Future<void> upgradeToPremium();
@@ -35,7 +39,7 @@ class FamilyRepository implements IFamilyRepository {
       name: 'Nhà mình',
       inviteCode: 'U4RGDP',
       ownerId: 'mem_1',
-      maxMembers: 2,
+      maxMembers: 999,
       isPremium: false,
       members: [
         FamilyMemberModel(
@@ -91,9 +95,12 @@ class FamilyRepository implements IFamilyRepository {
   }
 
   @override
-  Future<FamilyGroupModel> createGroup(String name) async {
+  Future<FamilyGroupModel> createGroup(
+    String name, {
+    String iconKey = FamilyGroupIcons.defaultKey,
+  }) async {
     await Future.delayed(const Duration(milliseconds: 100));
-    _familyGroup = _familyGroup.copyWith(name: name.trim());
+    _familyGroup = _familyGroup.copyWith(name: name.trim(), iconKey: iconKey);
     return _familyGroup;
   }
 
@@ -120,7 +127,7 @@ class FamilyRepository implements IFamilyRepository {
       name: 'Nhà mình',
       inviteCode: 'U4RGDP',
       ownerId: 'mem_1',
-      maxMembers: 2,
+      maxMembers: 999,
       isPremium: false,
       members: [
         FamilyMemberModel(
@@ -140,7 +147,7 @@ class FamilyRepository implements IFamilyRepository {
   }
 
   @override
-  Future<bool> leaveGroup({String? groupId}) async {
+  Future<bool> leaveGroup({String? groupId, String? newOwnerUid}) async {
     await Future.delayed(const Duration(milliseconds: 100));
     final updatedMembers =
         _familyGroup.members.where((m) => !m.isCurrentUser).toList();
@@ -149,9 +156,28 @@ class FamilyRepository implements IFamilyRepository {
   }
 
   @override
-  Future<void> updateGroupName(String newName) async {
+  Future<bool> transferOwnership(String newOwnerUid) async {
     await Future.delayed(const Duration(milliseconds: 100));
-    _familyGroup = _familyGroup.copyWith(name: newName);
+    final updatedMembers = _familyGroup.members.map((m) {
+      if (m.id == newOwnerUid) {
+        return m.copyWith(isOwner: true, role: 'Chủ hộ');
+      }
+      if (m.isOwner) {
+        return m.copyWith(isOwner: false, role: 'Thành viên');
+      }
+      return m;
+    }).toList();
+    _familyGroup = _familyGroup.copyWith(
+      ownerId: newOwnerUid,
+      members: updatedMembers,
+    );
+    return true;
+  }
+
+  @override
+  Future<void> updateGroupName(String newName, {String? iconKey}) async {
+    await Future.delayed(const Duration(milliseconds: 100));
+    _familyGroup = _familyGroup.copyWith(name: newName, iconKey: iconKey);
   }
 
   @override
@@ -187,12 +213,7 @@ class FamilyRepository implements IFamilyRepository {
   @override
   Future<bool> inviteByPhone(String phone) async {
     await Future.delayed(const Duration(milliseconds: 100));
-    if (_familyGroup.isFull && !_familyGroup.isPremium) {
-      return false;
-    }
-    // Khi còn chỗ hoặc đã là Premium: tự động thêm thành viên mới
-    final suffix =
-        phone.length >= 4 ? phone.substring(phone.length - 4) : phone;
+    final suffix = phone.length >= 4 ? phone.substring(phone.length - 4) : phone;
     final newMember = FamilyMemberModel(
       id: 'mem_${DateTime.now().millisecondsSinceEpoch}',
       name: 'Thành viên (...$suffix)',
@@ -212,9 +233,6 @@ class FamilyRepository implements IFamilyRepository {
   @override
   Future<bool> inviteByEmail(String email) async {
     await Future.delayed(const Duration(milliseconds: 100));
-    if (_familyGroup.isFull && !_familyGroup.isPremium) {
-      return false;
-    }
     final normalized = email.trim().toLowerCase();
     final alreadyPending = _sentInvitations.any(
       (inv) => inv.invitedEmail == normalized && inv.status == 'pending',
@@ -244,8 +262,7 @@ class FamilyRepository implements IFamilyRepository {
   }
 
   @override
-  Future<List<FamilyInvitationModel>> getSentInvitations(
-      String familyId) async {
+  Future<List<FamilyInvitationModel>> getSentInvitations(String familyId) async {
     return _sentInvitations
         .where((inv) => inv.familyId == familyId && inv.status == 'pending')
         .toList();
@@ -265,9 +282,6 @@ class FamilyRepository implements IFamilyRepository {
   @override
   Future<String> generateInviteLink(String method) async {
     await Future.delayed(const Duration(milliseconds: 100));
-    if (_familyGroup.isFull && !_familyGroup.isPremium) {
-      throw Exception('Đã đạt giới hạn số lượng thành viên miễn phí');
-    }
     return 'https://foodsave.app/join/${_familyGroup.id}?method=$method';
   }
 

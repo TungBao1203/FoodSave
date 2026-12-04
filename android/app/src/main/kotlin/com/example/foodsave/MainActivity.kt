@@ -1,4 +1,4 @@
-package com.example.food_save
+package com.example.foodsave
 
 import io.flutter.embedding.android.FlutterActivity
 

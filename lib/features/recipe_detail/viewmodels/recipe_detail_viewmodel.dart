@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../../../data/models/recipe_model.dart';
+import '../../../data/repositories/firestore_recipe_service.dart';
 import '../../../data/repositories/recipe_repository.dart';
 import '../../../core/utils/ingredient_scaler.dart';
 
@@ -11,6 +12,9 @@ class RecipeDetailViewModel extends ChangeNotifier {
 
   bool _isLoading = false;
   bool get isLoading => _isLoading;
+
+  bool _isCompletingCooking = false;
+  bool get isCompletingCooking => _isCompletingCooking;
 
   RecipeModel? _recipe;
   RecipeModel? get recipe => _recipe;
@@ -104,5 +108,22 @@ class RecipeDetailViewModel extends ChangeNotifier {
     _recipe = _recipe!.copyWith(isBookmarked: newStatus);
     notifyListeners();
     await _recipeRepository.toggleBookmark(_recipe!.id, _recipe);
+  }
+
+  /// Ghi nhận hoàn thành món ăn lên Cloud Firestore (lịch sử nấu + cộng điểm gia đình)
+  Future<CookingCompletionResult?> completeCooking() async {
+    if (_recipe == null || _isCompletingCooking) return null;
+    _isCompletingCooking = true;
+    notifyListeners();
+
+    try {
+      return await _recipeRepository.markRecipeCooked(
+        _recipe!,
+        servings: _currentServings,
+      );
+    } finally {
+      _isCompletingCooking = false;
+      notifyListeners();
+    }
   }
 }

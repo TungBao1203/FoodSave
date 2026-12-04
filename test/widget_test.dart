@@ -1,23 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:foodsave/shared/data/food_repository.dart';
+import 'package:foodsave/app.dart';
+import 'package:foodsave/features/auth/data/auth_service.dart';
 
 void main() {
-  test('FoodRepository khởi tạo dữ liệu mẫu', () {
-    final repo = FoodRepository.seeded();
+  testWidgets('FoodSave app smoke test', (WidgetTester tester) async {
+    final auth = AuthService(firebaseReady: false);
+    await tester.pumpWidget(FoodSaveApp(auth: auth));
+    await tester.pumpAndSettle();
 
-    expect(repo.total, greaterThan(0));
-    expect(repo.items.length, repo.total);
-  });
-
-  test('FoodRepository xóa thực phẩm theo ID', () {
-    final repo = FoodRepository.seeded();
-
-    final initialCount = repo.total;
-    final foodId = repo.items.first.id;
-
-    repo.remove(foodId);
-
-    expect(repo.total, initialCount - 1);
-    expect(repo.items.any((food) => food.id == foodId), isFalse);
+    // Verify that the WelcomeScreen is rendered when signed out
+    expect(find.text('Đăng nhập'), findsOneWidget);
   });
 }

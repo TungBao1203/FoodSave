@@ -120,4 +120,47 @@ class RecipeModel {
       steps: steps ?? this.steps,
     );
   }
+
+  factory RecipeModel.fromJson(Map<String, dynamic> json) {
+    final rawIngredients = json['ingredients'] as List<dynamic>? ?? const [];
+    final rawSteps = json['steps'] as List<dynamic>? ?? const [];
+    final rawTags = json['tags'] as List<dynamic>? ?? const [];
+
+    return RecipeModel(
+      id: (json['id'] as String?) ?? '',
+      title: (json['title'] as String?) ?? 'Món ăn',
+      description: (json['description'] as String?) ?? '',
+      imageUrl: (json['imageUrl'] as String?) ?? '',
+      cookTimeMinutes: (json['cookTimeMinutes'] as num?)?.toInt() ?? 20,
+      difficulty: (json['difficulty'] as String?) ?? 'Dễ',
+      servings: (json['servings'] as num?)?.toInt() ?? 2,
+      priorityTag: json['priorityTag'] as String?,
+      isFeatured: json['isFeatured'] as bool? ?? false,
+      isBookmarked: json['isBookmarked'] as bool? ?? true,
+      tags: rawTags.map((e) => e.toString()).toList(),
+      ingredients: rawIngredients
+          .whereType<Map<String, dynamic>>()
+          .map(RecipeIngredient.fromJson)
+          .toList(),
+      steps: rawSteps.map((e) => e.toString()).toList(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'title': title,
+      'description': description,
+      'imageUrl': imageUrl,
+      'cookTimeMinutes': cookTimeMinutes,
+      'difficulty': difficulty,
+      'servings': servings,
+      'priorityTag': priorityTag,
+      'isFeatured': isFeatured,
+      'isBookmarked': isBookmarked,
+      'tags': tags,
+      'ingredients': ingredients.map((e) => e.toJson()).toList(),
+      'steps': steps,
+    };
+  }
 }
