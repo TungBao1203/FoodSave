@@ -17,8 +17,9 @@ class GeminiService {
 
   // Danh sách các model Gemini đang hoạt động (dùng khi dev truyền GEMINI_API_KEY cục bộ)
   static const List<String> _activeModels = [
+    'gemini-3.5-flash-lite',
+    'gemini-3.8-flash',
     'gemini-2.5-flash',
-    'gemini-2.0-flash',
   ];
 
   static void _rememberImageUrl(String url) {
@@ -218,7 +219,6 @@ YÊU CẦU ĐỊNH DẠNG: Bạn PHẢI trả về ĐÚNG cấu trúc JSON sau (
             }
           ],
           "generationConfig": {
-            "temperature": 0.7,
             "responseMimeType": "application/json"
           }
         });

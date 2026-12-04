@@ -799,11 +799,19 @@ function normalizeRecognizedItems(data) {
 }
 
 async function callGeminiVisionParts(parts, apiKey) {
-  const preferredModel = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
-  const models = Array.from(new Set([preferredModel, 'gemini-2.5-flash', 'gemini-2.0-flash']));
+  const preferredModel = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+  const models = Array.from(
+    new Set([
+      preferredModel,
+      'gemini-3.5-flash-lite',
+      'gemini-3.8-flash',
+      'gemini-3.6-flash',
+      'gemini-2.5-flash',
+    ])
+  );
 
   let lastStatus = 502;
-  let lastGoogleErr = '';
+  let lastDetail = '';
 
   for (const model of models) {
     const url =
@@ -823,7 +831,6 @@ async function callGeminiVisionParts(parts, apiKey) {
         body: JSON.stringify({
           contents: [{ role: 'user', parts }],
           generationConfig: {
-            temperature: 0.1,
             responseMimeType: 'application/json',
           },
         }),
@@ -835,13 +842,17 @@ async function callGeminiVisionParts(parts, apiKey) {
       }
 
       if (!response.ok) {
-        let errText = '';
+        let errMessage = `HTTP ${response.status}`;
         try {
-          errText = (await response.text()).slice(0, 300);
+          const errJson = await response.json();
+          const gErr = errJson?.error;
+          if (gErr) {
+            errMessage = `${gErr.code || response.status} ${gErr.status || ''}: ${String(gErr.message || '').slice(0, 200)}`.trim();
+          }
         } catch (_) {}
-        console.error(`[FoodAI] Model ${model} lỗi HTTP ${response.status}:`, errText);
-        lastStatus = response.status === 401 || response.status === 403 ? 502 : 502;
-        lastGoogleErr = errText;
+        console.error(`[FoodAI] Model ${model} lỗi:`, errMessage);
+        lastStatus = 502;
+        lastDetail = `[${model}] ${errMessage}`;
         continue;
       }
 
@@ -852,12 +863,15 @@ async function callGeminiVisionParts(parts, apiKey) {
 
       if (!text) {
         console.warn(`[FoodAI] Model ${model} trả về nội dung rỗng.`);
+        lastDetail = `[${model}] Empty candidates`;
         continue;
       }
 
-      return { ok: true, status: 200, text };
+      return { ok: true, status: 200, text, model };
     } catch (err) {
-      console.error(`[FoodAI] Model ${model} exception:`, err?.message || err);
+      const msg = err?.message || String(err);
+      console.error(`[FoodAI] Model ${model} exception:`, msg);
+      lastDetail = `[${model}] ${msg}`;
     } finally {
       clearTimeout(timer);
     }
@@ -866,8 +880,8 @@ async function callGeminiVisionParts(parts, apiKey) {
   return {
     ok: false,
     status: lastStatus,
-    error: lastGoogleErr
-      ? 'Gemini không xử lý được yêu cầu lúc này.'
+    error: lastDetail
+      ? `Gemini lỗi (${lastDetail})`
       : 'Backend AI đang gặp sự cố.',
   };
 }
