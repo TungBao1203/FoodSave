@@ -1,0 +1,17 @@
+{
+  "name": "foodsave-sepay-webhook",
+  "version": "1.0.0",
+  "description": "SePay VietQR Webhook server for FoodSave Premium (Firestore integration)",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "firebase-admin": "^13.0.1"
+  }
+}

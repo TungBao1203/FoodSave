@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/routes/app_routes.dart';
 import '../../../data/models/recipe_model.dart';
-import '../../../shared/widgets/app_bottom_nav_bar.dart';
+import '../../../data/repositories/firestore_recipe_service.dart';
 import '../viewmodels/recipe_detail_viewmodel.dart';
 import '../widgets/ingredient_item_widget.dart';
 import '../widgets/cooking_step_widget.dart';
 import '../widgets/recipe_stats_row.dart';
-import '../widgets/cooking_timer_modal.dart';
 
 class RecipeDetailScreen extends StatefulWidget {
   final String? recipeId;
@@ -43,21 +41,23 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
     super.dispose();
   }
 
-  void _openCookingTimer(String title, int minutes) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => CookingTimerModal(
-        recipeTitle: title,
-        initialMinutes: minutes,
-      ),
-    );
+  // Lưu lịch sử nấu ăn & cộng điểm thưởng gia đình lên Firestore rồi hiển thị chúc mừng
+  Future<void> _handleCompleteCooking(
+    BuildContext context,
+    RecipeModel recipe,
+  ) async {
+    final result = await _viewModel.completeCooking();
+    if (!context.mounted || result == null) return;
+    _showCookingCompletedDialog(context, recipe, result);
   }
 
   // Hộp thoại chúc mừng hoàn thành món ăn & ghi nhận thành tích gia đình
-  void _showCookingCompletedDialog(BuildContext context, RecipeModel recipe) {
-    final expiringCount = recipe.expiringIngredientsCount;
+  void _showCookingCompletedDialog(
+    BuildContext context,
+    RecipeModel recipe,
+    CookingCompletionResult result,
+  ) {
+    final expiringCount = result.rescuedIngredientsCount;
 
     showDialog(
       context: context,
@@ -151,19 +151,21 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  const Row(
+                  Row(
                     children: [
-                      Icon(Icons.groups_outlined, color: AppColors.textPrimary, size: 20),
-                      SizedBox(width: 8),
-                      Expanded(
+                      const Icon(Icons.groups_outlined, color: AppColors.textPrimary, size: 20),
+                      const SizedBox(width: 8),
+                      const Expanded(
                         child: Text(
                           'Thành tích gia đình:',
                           style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
                         ),
                       ),
                       Text(
-                        '+50 điểm',
-                        style: TextStyle(
+                        result.savedToCloud
+                            ? '+${result.pointsEarned}đ (Tổng: ${result.totalFamilyPoints}đ)'
+                            : '+${result.pointsEarned} điểm',
+                        style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
                           color: AppColors.accentGreen,
@@ -307,14 +309,10 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                       ),
                       const SizedBox(height: 14),
 
-                      // Stats Row (Thời gian nấu hẹn giờ & Khẩu phần ăn co giãn)
+                      // Stats Row (Thời gian nấu & Khẩu phần ăn co giãn)
                       RecipeStatsRow(
                         cookTimeMinutes: recipe.cookTimeMinutes,
                         servings: _viewModel.currentServings,
-                        onTimerTap: () => _openCookingTimer(
-                          recipe.title,
-                          recipe.cookTimeMinutes,
-                        ),
                         onDecreaseServings: _viewModel.decreaseServings,
                         onIncreaseServings: _viewModel.increaseServings,
                       ),
@@ -420,54 +418,6 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 16),
-
-                      // Add to Weekly Meal Plan (Premium)
-                      InkWell(
-                        onTap: () {
-                          Navigator.pushNamed(context, AppRoutes.premium);
-                        },
-                        borderRadius: BorderRadius.circular(14),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 14,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryLight,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: AppColors.primaryContainer,
-                              width: 1,
-                            ),
-                          ),
-                          child: const Row(
-                            children: [
-                              Icon(
-                                Icons.calendar_today_outlined,
-                                size: 18,
-                                color: AppColors.primary,
-                              ),
-                              SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  'Thêm vào kế hoạch tuần • Premium',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                              ),
-                              Icon(
-                                Icons.arrow_forward_rounded,
-                                size: 18,
-                                color: AppColors.primary,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
                       const SizedBox(height: 24),
 
                       // Steps section
@@ -490,22 +440,35 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                       }),
                       const SizedBox(height: 24),
 
-                      // Nút Đã nấu xong (Gọn gàng, tinh tế, đồng bộ style với toàn app)
+                      // Nút Đã nấu xong (Lưu lịch sử nấu & cộng điểm thưởng gia đình lên Firestore)
                       Padding(
                         padding: const EdgeInsets.only(top: 8, bottom: 20),
                         child: SizedBox(
                           width: double.infinity,
                           height: 48,
                           child: ElevatedButton.icon(
-                            onPressed: () => _showCookingCompletedDialog(context, recipe),
-                            icon: const Icon(
-                              Icons.task_alt_rounded,
-                              color: Colors.white,
-                              size: 19,
-                            ),
-                            label: const Text(
-                              'Đã nấu xong',
-                              style: TextStyle(
+                            onPressed: _viewModel.isCompletingCooking
+                                ? null
+                                : () => _handleCompleteCooking(context, recipe),
+                            icon: _viewModel.isCompletingCooking
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.task_alt_rounded,
+                                    color: Colors.white,
+                                    size: 19,
+                                  ),
+                            label: Text(
+                              _viewModel.isCompletingCooking
+                                  ? 'Đang lưu thành tích...'
+                                  : 'Đã nấu xong',
+                              style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.bold,
                                 color: Colors.white,
@@ -525,16 +488,6 @@ class _RecipeDetailScreenState extends State<RecipeDetailScreen> {
                     ],
                   ),
                 ),
-          bottomNavigationBar: AppBottomNavBar(
-            currentIndex: 2, // Active on Món AI
-            onTap: (index) {
-              if (index == 2) {
-                Navigator.pop(context);
-              } else if (index == 3) {
-                Navigator.pushReplacementNamed(context, AppRoutes.family);
-              }
-            },
-          ),
         );
       },
     );
