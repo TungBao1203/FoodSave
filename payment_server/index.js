@@ -549,6 +549,171 @@ app.post('/email-change/verify-otp', async (req, res) => {
   }
 });
 
+// ============================================================================
+// TÌM ẢNH MÓN ĂN ĐỘNG QUA UNSPLASH / PEXELS API (Cho Món AI Gemini - Màn 07 & 08)
+// ============================================================================
+const recipeImageCache = new Map();
+const IMAGE_CACHE_TTL_MS = 30 * 60 * 1000; // 30 phút
+
+function getCachedPhotos(cacheKey) {
+  const entry = recipeImageCache.get(cacheKey);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    recipeImageCache.delete(cacheKey);
+    return null;
+  }
+  return entry.photos;
+}
+
+function setCachedPhotos(cacheKey, photos) {
+  if (recipeImageCache.size >= 200) {
+    const oldestKey = recipeImageCache.keys().next().value;
+    if (oldestKey) recipeImageCache.delete(oldestKey);
+  }
+  recipeImageCache.set(cacheKey, {
+    photos,
+    expiresAt: Date.now() + IMAGE_CACHE_TTL_MS,
+  });
+}
+
+async function searchUnsplashPhotos(query, accessKey) {
+  const searchUrl =
+    'https://api.unsplash.com/search/photos' +
+    `?query=${encodeURIComponent(query)}` +
+    '&per_page=8&orientation=landscape&content_filter=high';
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const apiRes = await fetch(searchUrl, {
+      headers: {
+        Authorization: `Client-ID ${accessKey}`,
+        'Accept-Version': 'v1',
+      },
+      signal: controller.signal,
+    });
+
+    if (!apiRes.ok) {
+      console.warn(`[RecipeImage] Unsplash trả HTTP ${apiRes.status} cho "${query}"`);
+      return [];
+    }
+
+    const data = await apiRes.json();
+    return (Array.isArray(data.results) ? data.results : [])
+      .map((p) => ({
+        url: p?.urls?.regular || p?.urls?.small || '',
+        photographer: p?.user?.name || '',
+        source: 'unsplash',
+      }))
+      .filter((p) => p.url);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function searchPexelsPhotos(query, pexelsKey) {
+  const searchUrl =
+    'https://api.pexels.com/v1/search' +
+    `?query=${encodeURIComponent(query)}` +
+    '&per_page=8&orientation=landscape';
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const apiRes = await fetch(searchUrl, {
+      headers: { Authorization: pexelsKey },
+      signal: controller.signal,
+    });
+
+    if (!apiRes.ok) {
+      console.warn(`[RecipeImage] Pexels trả HTTP ${apiRes.status} cho "${query}"`);
+      return [];
+    }
+
+    const data = await apiRes.json();
+    return (Array.isArray(data.photos) ? data.photos : [])
+      .map((p) => ({
+        url: p?.src?.large || p?.src?.medium || '',
+        photographer: p?.photographer || '',
+        source: 'pexels',
+      }))
+      .filter((p) => p.url);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+app.get('/api/recipe-image', async (req, res) => {
+  try {
+    const unsplashKey = (process.env.UNSPLASH_ACCESS_KEY || '').trim();
+    const pexelsKey = (process.env.PEXELS_API_KEY || '').trim();
+    if (!unsplashKey && !pexelsKey) {
+      return res.status(200).json({
+        ok: false,
+        reason: 'not_configured',
+        imageUrl: null,
+      });
+    }
+
+    const rawQuery = String(req.query.q || '').trim().slice(0, 100);
+    if (!rawQuery) {
+      return res.status(400).json({
+        ok: false,
+        message: 'Thiếu tham số truy vấn q.',
+      });
+    }
+
+    const excludeSet = new Set(
+      String(req.query.exclude || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    );
+
+    const normalizedQuery = rawQuery.toLowerCase();
+    let photos = getCachedPhotos(normalizedQuery);
+
+    if (!photos) {
+      if (unsplashKey) {
+        photos = await searchUnsplashPhotos(rawQuery, unsplashKey);
+      }
+      if ((!photos || photos.length === 0) && pexelsKey) {
+        photos = await searchPexelsPhotos(rawQuery, pexelsKey);
+      }
+      if (photos && photos.length > 0) {
+        setCachedPhotos(normalizedQuery, photos);
+      }
+    }
+
+    if (!photos || photos.length === 0) {
+      return res.status(200).json({
+        ok: false,
+        reason: 'no_results',
+        imageUrl: null,
+      });
+    }
+
+    // Ưu tiên chọn ảnh chưa dùng gần đây để tránh trùng lặp giữa các món AI
+    const freshPhotos = photos.filter((p) => !excludeSet.has(p.url));
+    const pool = freshPhotos.length > 0 ? freshPhotos : photos;
+    const picked = pool[Math.floor(Math.random() * Math.min(pool.length, 5))];
+
+    return res.status(200).json({
+      ok: true,
+      imageUrl: picked.url,
+      source: picked.source || 'unsplash',
+      photographer: picked.photographer,
+    });
+  } catch (err) {
+    console.warn('[RecipeImage] Lỗi tìm ảnh động:', err?.message || err);
+    return res.status(200).json({
+      ok: false,
+      reason: 'fetch_error',
+      imageUrl: null,
+    });
+  }
+});
+
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`FoodSave SePay Webhook Server đang chạy tại port ${PORT}`);

@@ -5,6 +5,7 @@ import '../../../data/models/food_model.dart';
 import '../../../data/repositories/recipe_repository.dart';
 import '../../../shared/data/food_repository.dart' as shared;
 import '../../fridge/data/food_shared_adapter.dart';
+import '../../recipe_detail/services/food_availability.dart';
 
 class SuggestionsViewModel extends ChangeNotifier {
   final IRecipeRepository _recipeRepository;
@@ -14,7 +15,9 @@ class SuggestionsViewModel extends ChangeNotifier {
     IRecipeRepository? recipeRepository,
     required shared.FoodRepository foodRepository,
   })  : _recipeRepository = recipeRepository ?? RecipeRepository(),
-        _foodRepository = foodRepository;
+        _foodRepository = foodRepository {
+    _foodRepository.addListener(_onFridgeChanged);
+  }
 
   bool _isLoading = false;
   bool get isLoading => _isLoading;
@@ -24,6 +27,11 @@ class SuggestionsViewModel extends ChangeNotifier {
 
   String? _errorMessage;
   String? get errorMessage => _errorMessage;
+
+  int get fridgeItemCount => _foodRepository.total;
+
+  RecipeModel? _rawFeaturedRecipe;
+  List<RecipeModel> _rawFilteredRecipes = [];
 
   RecipeModel? _featuredRecipe;
   RecipeModel? get featuredRecipe => _featuredRecipe;
@@ -41,6 +49,72 @@ class SuggestionsViewModel extends ChangeNotifier {
   final List<String> _filters = AppConstants.recipeFilterChips;
   List<String> get filters => _filters;
 
+  void _onFridgeChanged() {
+    if (_rawFeaturedRecipe == null && _rawFilteredRecipes.isEmpty) return;
+    _applyFridgeAvailability();
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _foodRepository.removeListener(_onFridgeChanged);
+    super.dispose();
+  }
+
+  /// Đối chiếu toàn bộ công thức với thực phẩm THẬT đang có trong tủ lạnh gia đình (Firestore).
+  void _applyFridgeAvailability() {
+    final liveFoods = _foodRepository.items;
+
+    final pool = <RecipeModel>[];
+    final seenIds = <String>{};
+
+    if (_rawFeaturedRecipe != null) {
+      pool.add(FoodAvailability.match(_rawFeaturedRecipe!, liveFoods));
+      seenIds.add(_rawFeaturedRecipe!.id);
+    }
+    for (final r in _rawFilteredRecipes) {
+      if (seenIds.add(r.id)) {
+        pool.add(FoodAvailability.match(r, liveFoods));
+      }
+    }
+
+    if (pool.isEmpty) {
+      _featuredRecipe = null;
+      _allFilteredRecipes = [];
+      _suggestedRecipes = [];
+      return;
+    }
+
+    // Nếu tủ lạnh có thực phẩm thật: ưu tiên đẩy các món khớp nhiều nguyên liệu nhất lên đầu
+    if (liveFoods.isNotEmpty) {
+      pool.sort((a, b) {
+        final ratioA = a.totalIngredientsCount == 0
+            ? 0.0
+            : a.availableIngredientsCount / a.totalIngredientsCount;
+        final ratioB = b.totalIngredientsCount == 0
+            ? 0.0
+            : b.availableIngredientsCount / b.totalIngredientsCount;
+        final cmpRatio = ratioB.compareTo(ratioA);
+        if (cmpRatio != 0) return cmpRatio;
+
+        final cmpAvail =
+            b.availableIngredientsCount.compareTo(a.availableIngredientsCount);
+        if (cmpAvail != 0) return cmpAvail;
+
+        return a.missingIngredientsCount.compareTo(b.missingIngredientsCount);
+      });
+    }
+
+    _featuredRecipe = pool.first;
+    _allFilteredRecipes = pool.skip(1).toList();
+    if (_allFilteredRecipes.isNotEmpty) {
+      _refreshIndex = _refreshIndex % _allFilteredRecipes.length;
+    } else {
+      _refreshIndex = 0;
+    }
+    _pickNextSuggestions();
+  }
+
   Future<void> loadData({bool isFilterChange = false}) async {
     if (!isFilterChange) {
       _isLoading = true;
@@ -50,7 +124,7 @@ class SuggestionsViewModel extends ChangeNotifier {
 
     try {
       // 1. Tải món nổi bật theo chip đang chọn
-      _featuredRecipe = await _recipeRepository.getFeaturedRecipe(
+      _rawFeaturedRecipe = await _recipeRepository.getFeaturedRecipe(
         activeFilter: _selectedFilter,
       );
 
@@ -60,11 +134,11 @@ class SuggestionsViewModel extends ChangeNotifier {
       );
 
       // Loại trừ món featured để không bị trùng
-      _allFilteredRecipes =
-          recipes.where((r) => r.id != _featuredRecipe?.id).toList();
+      _rawFilteredRecipes =
+          recipes.where((r) => r.id != _rawFeaturedRecipe?.id).toList();
 
       _refreshIndex = 0;
-      _pickNextSuggestions();
+      _applyFridgeAvailability();
     } catch (e) {
       _errorMessage = 'Không thể tải danh sách gợi ý: $e';
     } finally {

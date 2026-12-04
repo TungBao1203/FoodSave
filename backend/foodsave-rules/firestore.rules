@@ -7,6 +7,10 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
     function isFamilyMember(familyId) {
       return signedIn()
         && exists(
@@ -15,6 +19,26 @@ service cloud.firestore {
         && request.auth.uid in get(
           /databases/$(database)/documents/families/$(familyId)
         ).data.memberIds;
+    }
+
+    function isProtectedPremiumUnchanged() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'isPremium',
+        'premiumTier',
+        'premiumPlan',
+        'premiumSeats',
+        'premiumExpiryDate'
+      ]);
+    }
+
+    function isSeatSharingUpdateOnly() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        'premiumGrantedBy',
+        'premiumGrantedExpiryDate',
+        'premiumGrantedByFamilyId',
+        'premiumSharedWith',
+        'updatedAt'
+      ]);
     }
 
     function validFood(data) {
@@ -47,44 +71,135 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    match /families/{familyId}/foods/{foodId} {
-      allow read: if isFamilyMember(familyId);
+    // 1. Hồ sơ người dùng & công thức đã lưu (Màn 01-03, 07-10)
+    match /users/{uid} {
+      allow read: if signedIn();
 
-      allow create: if isFamilyMember(familyId)
-        && validFood(request.resource.data);
+      allow create: if isSelf(uid)
+        && (!('isPremium' in request.resource.data) || request.resource.data.isPremium == false)
+        && !('premiumTier' in request.resource.data)
+        && !('premiumPlan' in request.resource.data)
+        && !('premiumSeats' in request.resource.data)
+        && !('premiumExpiryDate' in request.resource.data);
 
-      allow update: if isFamilyMember(familyId)
-        && validFood(request.resource.data)
-        && request.resource.data.createdAt == resource.data.createdAt;
+      allow update: if (isSelf(uid) && isProtectedPremiumUnchanged())
+        || (signedIn() && isSeatSharingUpdateOnly());
 
-      allow delete: if isFamilyMember(familyId);
+      allow delete: if isSelf(uid);
 
-      match /checks/{checkId} {
-        allow read: if isFamilyMember(familyId);
-
-        allow create: if isFamilyMember(familyId)
-          && exists(
-            /databases/$(database)/documents/families/$(familyId)/foods/$(foodId)
-          )
-          && request.resource.data.keys().hasOnly([
-            'foodId', 'checkedAt', 'resultSummary',
-            'visibleChanges', 'createdAt'
-          ])
-          && request.resource.data.keys().hasAll([
-            'foodId', 'checkedAt', 'visibleChanges', 'createdAt'
-          ])
-          && request.resource.data.foodId == foodId
-          && request.resource.data.checkedAt is string
-          && request.resource.data.visibleChanges is list
-          && request.resource.data.visibleChanges.size() <= 8
-          && request.resource.data.createdAt is timestamp;
-
-        allow update: if false;
-        allow delete: if isFamilyMember(familyId);
+      match /saved_recipes/{recipeId} {
+        allow read, write: if isSelf(uid);
       }
     }
 
-    // Bản Rules kiểm thử riêng: không cấp quyền cho phần khác.
+    // 2. Nhóm gia đình, thành viên, tủ lạnh chung & lịch sử nấu ăn (Màn 04-09)
+    match /families/{familyId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.auth.uid in request.resource.data.memberIds;
+
+      allow update: if isFamilyMember(familyId)
+        || (
+          signedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'updatedAt'])
+          && request.auth.uid in request.resource.data.memberIds
+        );
+
+      allow delete: if isFamilyMember(familyId)
+        && resource.data.ownerId == request.auth.uid;
+
+      match /members/{memberId} {
+        allow read: if isFamilyMember(familyId);
+        allow create: if isFamilyMember(familyId) || isSelf(memberId);
+        allow update, delete: if isFamilyMember(familyId);
+      }
+
+      match /cooking_history/{historyId} {
+        allow read, create, update, delete: if isFamilyMember(familyId);
+      }
+
+      match /foods/{foodId} {
+        allow read: if isFamilyMember(familyId);
+
+        allow create: if isFamilyMember(familyId)
+          && validFood(request.resource.data);
+
+        allow update: if isFamilyMember(familyId)
+          && validFood(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt;
+
+        allow delete: if isFamilyMember(familyId);
+
+        match /checks/{checkId} {
+          allow read: if isFamilyMember(familyId);
+
+          allow create: if isFamilyMember(familyId)
+            && exists(
+              /databases/$(database)/documents/families/$(familyId)/foods/$(foodId)
+            )
+            && request.resource.data.keys().hasOnly([
+              'foodId', 'checkedAt', 'resultSummary',
+              'visibleChanges', 'createdAt'
+            ])
+            && request.resource.data.keys().hasAll([
+              'foodId', 'checkedAt', 'visibleChanges', 'createdAt'
+            ])
+            && request.resource.data.foodId == foodId
+            && request.resource.data.checkedAt is string
+            && request.resource.data.visibleChanges is list
+            && request.resource.data.visibleChanges.size() <= 8
+            && request.resource.data.createdAt is timestamp;
+
+          allow update: if false;
+          allow delete: if isFamilyMember(familyId);
+        }
+      }
+    }
+
+    // 3. Lời mời tham gia nhóm qua Gmail (Màn 09)
+    match /invitations/{inviteId} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && isFamilyMember(request.resource.data.familyId);
+
+      allow update, delete: if signedIn()
+        && (
+          isFamilyMember(resource.data.familyId)
+          || (
+            request.auth.token.email != null
+            && (
+              resource.data.invitedEmail == request.auth.token.email
+              || resource.data.invitedEmail == request.auth.token.email.lower()
+            )
+          )
+        );
+    }
+
+    // 4. Giao dịch VietQR Premium (Màn 10) - chỉ Render Admin SDK được phép duyệt PAID
+    match /payment_transactions/{orderCode} {
+      allow read: if signedIn()
+        && resource.data.userId == request.auth.uid;
+
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'PENDING';
+
+      allow update: if signedIn()
+        && resource.data.userId == request.auth.uid
+        && resource.data.status == 'PENDING'
+        && request.resource.data.status == 'CANCELLED'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status',
+          'cancelledAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // Mặc định từ chối mọi đường dẫn khác.
     match /{document=**} {
       allow read, write: if false;
     }

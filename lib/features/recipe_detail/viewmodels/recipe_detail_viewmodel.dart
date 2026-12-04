@@ -25,8 +25,11 @@ class RecipeDetailViewModel extends ChangeNotifier {
   final Set<int> _checkedIngredientIndices = {};
   Set<int> get checkedIngredientIndices => _checkedIngredientIndices;
 
+  bool _hasUserToggledIngredient = false;
+
   Future<void> loadRecipe(String recipeId) async {
     _isLoading = true;
+    _hasUserToggledIngredient = false;
     notifyListeners();
 
     _recipe = await _recipeRepository.getRecipeById(recipeId);
@@ -34,11 +37,6 @@ class RecipeDetailViewModel extends ChangeNotifier {
     _checkedIngredientIndices.clear();
     if (_recipe != null) {
       _currentServings = _recipe!.servings;
-      for (int i = 0; i < _recipe!.ingredients.length; i++) {
-        if (_recipe!.ingredients[i].isAvailable) {
-          _checkedIngredientIndices.add(i);
-        }
-      }
     }
 
     _isLoading = false;
@@ -48,15 +46,26 @@ class RecipeDetailViewModel extends ChangeNotifier {
   void setRecipe(RecipeModel recipe) {
     _recipe = recipe;
     _currentServings = recipe.servings;
+    _hasUserToggledIngredient = false;
     _checkedIngredientIndices.clear();
-    for (int i = 0; i < recipe.ingredients.length; i++) {
-      if (recipe.ingredients[i].isAvailable) {
-        _checkedIngredientIndices.add(i);
-      }
-    }
     _recipeRepository.saveRecipe(recipe);
     _isLoading = false;
     notifyListeners();
+  }
+
+  /// Đồng bộ dấu tick mặc định theo đúng nguyên liệu ĐANG CÓ trong tủ lạnh thật
+  /// (nếu người dùng chưa tự bấm tick/bỏ tick thủ công).
+  Set<int> resolveCheckedIndices(RecipeModel matchedRecipe) {
+    if (_hasUserToggledIngredient) {
+      return _checkedIngredientIndices;
+    }
+    final autoChecked = <int>{};
+    for (int i = 0; i < matchedRecipe.ingredients.length; i++) {
+      if (matchedRecipe.ingredients[i].isAvailable) {
+        autoChecked.add(i);
+      }
+    }
+    return autoChecked;
   }
 
   /// Tăng khẩu phần ăn (tối đa 12 người)
@@ -93,7 +102,13 @@ class RecipeDetailViewModel extends ChangeNotifier {
     );
   }
 
-  void toggleIngredient(int index) {
+  void toggleIngredient(int index, {RecipeModel? matchedRecipe}) {
+    if (!_hasUserToggledIngredient && matchedRecipe != null) {
+      _checkedIngredientIndices
+        ..clear()
+        ..addAll(resolveCheckedIndices(matchedRecipe));
+    }
+    _hasUserToggledIngredient = true;
     if (_checkedIngredientIndices.contains(index)) {
       _checkedIngredientIndices.remove(index);
     } else {
@@ -111,14 +126,17 @@ class RecipeDetailViewModel extends ChangeNotifier {
   }
 
   /// Ghi nhận hoàn thành món ăn lên Cloud Firestore (lịch sử nấu + cộng điểm gia đình)
-  Future<CookingCompletionResult?> completeCooking() async {
-    if (_recipe == null || _isCompletingCooking) return null;
+  Future<CookingCompletionResult?> completeCooking({
+    RecipeModel? matchedRecipe,
+  }) async {
+    final target = matchedRecipe ?? _recipe;
+    if (target == null || _isCompletingCooking) return null;
     _isCompletingCooking = true;
     notifyListeners();
 
     try {
       return await _recipeRepository.markRecipeCooked(
-        _recipe!,
+        target,
         servings: _currentServings,
       );
     } finally {

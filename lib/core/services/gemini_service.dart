@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import '../constants/payment_config.dart';
 import '../../data/models/food_model.dart';
 import '../../data/models/recipe_model.dart';
 
@@ -13,6 +14,9 @@ class GeminiService {
     if (envKey.isNotEmpty) return envKey;
     return utf8.decode(base64Decode('QVEuQWI4Uk42SU1VT2JrdG44THlsU1NOaXBNZlV0T2NxaWlqYkpmbkJzcHN5VFp5WWpwc2c='));
   }
+
+  // Lưu các URL ảnh đã dùng gần đây để hạn chế trùng ảnh giữa các món AI liên tiếp
+  static final List<String> _recentDynamicImageUrls = [];
 
   // Danh sách các model Gemini đang hoạt động (Ưu tiên thế hệ 2.5 và 2.0 mới nhất)
   static const List<String> _activeModels = [
@@ -55,6 +59,7 @@ RÀNG BUỘC BẮT BUỘC (QUAN TRỌNG NHẤT):
 YÊU CẦU ĐỊNH DẠNG: Bạn PHẢI trả về ĐÚNG cấu trúc JSON sau (không chứa markdown, không có thẻ ```json, chỉ trả về JSON thuần):
 {
   "title": "Tên món ăn",
+  "imageQuery": "Từ khóa tiếng Anh ngắn 2-5 từ mô tả món ăn để tìm ảnh thật trên Unsplash (ví dụ: vietnamese braised pork belly, tomato egg stir fry, chicken mushroom soup)",
   "description": "Mô tả ngắn gọn khoảng 2 câu về hương vị món ăn và lý do AI gợi ý món này (ví dụ: Giúp tận dụng hoàn hảo 100% Trứng gà thành món bánh ngọt thanh mát)",
   "cookTimeMinutes": 20,
   "difficulty": "Dễ",
@@ -149,12 +154,23 @@ YÊU CẦU ĐỊNH DẠNG: Bạn PHẢI trả về ĐÚNG cấu trúc JSON sau (
 
                 debugPrint('[GeminiService] Thành công với model $model: "${recipeJson['title']}"');
 
+                final titleText = recipeJson['title'] as String? ?? 'Món ngon từ AI';
+                final imageQuery = (recipeJson['imageQuery'] as String? ?? '').trim();
+                final dynamicImageUrl = imageQuery.isNotEmpty
+                    ? await _fetchDynamicFoodImage(imageQuery)
+                    : null;
+
                 return RecipeModel(
                   id: 'gemini_${DateTime.now().millisecondsSinceEpoch}',
-                  title: recipeJson['title'] as String? ?? 'Món ngon từ AI',
+                  title: titleText,
                   description: recipeJson['description'] as String? ??
                       'Món ăn thơm ngon do AI Gemini sáng tạo từ tủ lạnh.',
-                  imageUrl: _pickImageUrlForRecipe(recipeJson['title'] as String? ?? ''),
+                  imageUrl: dynamicImageUrl ??
+                      _pickImageUrlForRecipe(
+                        titleText,
+                        ingredientsText:
+                            ingredientsList.map((e) => e.name).join(' '),
+                      ),
                   cookTimeMinutes: recipeJson['cookTimeMinutes'] as int? ?? 20,
                   difficulty: recipeJson['difficulty'] as String? ?? 'Dễ',
                   servings: recipeJson['servings'] as int? ?? 2,
@@ -181,18 +197,116 @@ YÊU CẦU ĐỊNH DẠNG: Bạn PHẢI trả về ĐÚNG cấu trúc JSON sau (
     return getSmartFallbackRecipe(fridgeFoods, preference: preference);
   }
 
-  /// Chọn hình ảnh ẩm thực phù hợp theo tên món
-  static String _pickImageUrlForRecipe(String title) {
+  /// Tìm ảnh món ăn thật qua proxy Pexels trên Render server (ẩn API key, tránh trùng ảnh)
+  static Future<String?> _fetchDynamicFoodImage(String imageQuery) async {
+    HttpClient? client;
+    try {
+      final excludeParam = _recentDynamicImageUrls.take(10).join(',');
+      final uri = Uri.parse('${PaymentConfig.backendBaseUrl}/api/recipe-image')
+          .replace(
+        queryParameters: {
+          'q': imageQuery,
+          if (excludeParam.isNotEmpty) 'exclude': excludeParam,
+        },
+      );
+
+      client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+      final request = await client.getUrl(uri);
+      final response =
+          await request.close().timeout(const Duration(seconds: 6));
+
+      if (response.statusCode != 200) return null;
+
+      final body = await response.transform(utf8.decoder).join();
+      final decoded = jsonDecode(body);
+      if (decoded is! Map<String, dynamic>) return null;
+
+      final ok = decoded['ok'] == true;
+      final url = (decoded['imageUrl'] as String? ?? '').trim();
+      if (!ok || !url.startsWith('http')) return null;
+
+      _recentDynamicImageUrls.remove(url);
+      _recentDynamicImageUrls.insert(0, url);
+      if (_recentDynamicImageUrls.length > 15) {
+        _recentDynamicImageUrls.removeRange(15, _recentDynamicImageUrls.length);
+      }
+
+      debugPrint('[GeminiService] Lấy ảnh động Pexels cho "$imageQuery": $url');
+      return url;
+    } catch (e) {
+      debugPrint('[GeminiService] Bỏ qua ảnh động Pexels (fallback ảnh sẵn): $e');
+      return null;
+    } finally {
+      client?.close();
+    }
+  }
+
+  /// Chọn hình ảnh ẩm thực phù hợp theo tên món & nguyên liệu (dùng bộ URL đã kiểm chứng)
+  static String _pickImageUrlForRecipe(
+    String title, {
+    String ingredientsText = '',
+  }) {
     final lower = title.toLowerCase();
-    if (lower.contains('bò') || lower.contains('beef')) {
-      return 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=80';
-    } else if (lower.contains('tôm') || lower.contains('hải sản')) {
-      return 'https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?auto=format&fit=crop&w=800&q=80';
-    } else if (lower.contains('nấm') || lower.contains('cải') || lower.contains('chay')) {
-      return 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=800&q=80';
-    } else if (lower.contains('canh') || lower.contains('súp')) {
+    final combined = '$lower ${ingredientsText.toLowerCase()}';
+
+    bool hasAny(String source, List<String> keywords) =>
+        keywords.any(source.contains);
+
+    // Ưu tiên khớp theo tên món trước để ảnh sát món ăn nhất
+    if (hasAny(lower, ['mì', 'bún', 'phở', 'miến', 'hủ tiếu', 'nui', 'pasta', 'spaghetti'])) {
+      return 'https://images.unsplash.com/photo-1612927601601-6638404737ce?auto=format&fit=crop&w=800&q=80';
+    }
+    if (hasAny(lower, ['canh', 'súp', 'cháo', 'lẩu', 'hầm', 'tiềm'])) {
       return 'https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=800&q=80';
     }
+    if (hasAny(lower, ['tôm', 'mực', 'cua', 'ghẹ', 'nghêu', 'sò', 'hải sản', 'bạch tuộc'])) {
+      return 'https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?auto=format&fit=crop&w=800&q=80';
+    }
+    if (hasAny(lower, ['cá ', 'cá lóc', 'cá hồi', 'cá thu', 'cá basa', 'cá diêu hồng', 'kho tộ'])) {
+      return 'https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?auto=format&fit=crop&w=800&q=80';
+    }
+    if (hasAny(lower, ['gà', 'vịt', 'cánh gà', 'ức gà', 'đùi gà', 'chicken'])) {
+      return 'https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?auto=format&fit=crop&w=800&q=80';
+    }
+    if (hasAny(lower, ['bò', 'sườn', 'bít tết', 'nướng', 'ba chỉ', 'thịt kho', 'beef', 'steak'])) {
+      return 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=80';
+    }
+    if (hasAny(lower, ['trứng', 'ốp la', 'bánh mì', 'sandwich', 'bánh', 'flan', 'pancake', 'ngọt', 'chè'])) {
+      return 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=800&q=80';
+    }
+    if (hasAny(lower, ['cơm chiên', 'cơm rang', 'cơm trộn', 'xào thập cẩm', 'cơm'])) {
+      return 'https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=800&q=80';
+    }
+    if (hasAny(lower, ['rau', 'cải', 'nấm', 'đậu hũ', 'đậu phụ', 'chay', 'bí', 'mướp', 'bông cải', 'su su'])) {
+      return 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=800&q=80';
+    }
+    if (hasAny(lower, ['salad', 'gỏi', 'nộm', 'cuốn', 'trộn'])) {
+      return 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80';
+    }
+
+    // Dự phòng: đối chiếu theo nguyên liệu chính khi tên món mang tính sáng tạo
+    if (hasAny(combined, ['tôm', 'mực', 'hải sản'])) {
+      return 'https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?auto=format&fit=crop&w=800&q=80';
+    }
+    if (hasAny(combined, ['cá'])) {
+      return 'https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?auto=format&fit=crop&w=800&q=80';
+    }
+    if (hasAny(combined, ['gà'])) {
+      return 'https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?auto=format&fit=crop&w=800&q=80';
+    }
+    if (hasAny(combined, ['bò', 'sườn', 'thịt heo', 'ba chỉ'])) {
+      return 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=80';
+    }
+    if (hasAny(combined, ['trứng'])) {
+      return 'https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=800&q=80';
+    }
+    if (hasAny(combined, ['mì', 'bún', 'phở'])) {
+      return 'https://images.unsplash.com/photo-1612927601601-6638404737ce?auto=format&fit=crop&w=800&q=80';
+    }
+    if (hasAny(combined, ['rau', 'cải', 'nấm', 'đậu hũ'])) {
+      return 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=800&q=80';
+    }
+
     return 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80';
   }
 
